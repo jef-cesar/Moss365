@@ -80,6 +80,11 @@ else
         <div class="kb-melding kb-fout">@f</div>
     }
 
+    @foreach (var note in outcome.Offboarding?.Notes ?? Array.Empty<string>())
+    {
+        <div class="kb-melding">@note</div>
+    }
+
     @if (outcome.Plan.Count > 0)
     {
         <PlanView Plan="outcome.Plan" Context="@($"{selected.Title} (gepland)")" Title="@selected.Title" Executed="AfterExecute" />
@@ -121,12 +126,14 @@ else
         }
     }
 
-    private void Show(ScheduledAction a)
+    private async Task Show(ScheduledAction a)
     {
-        selected = a;
-        outcome = ScheduledPlans.PlanFor(a, State.Data, State.Config);
+        selected = null;
         password = null;
         message = null;
+        // An offboarding over all platforms reads the Google groups and the Gmail settings of the person first (G3)
+        outcome = await State.ScheduledPlanAsync(a);
+        selected = a;
     }
 
     private void Remove(ScheduledAction a)
@@ -158,7 +165,7 @@ else
 
         if (selected.Kind == ScheduledKind.Onboarding)
         {
-            var create = outcome.Plan.FirstOrDefault(w => w.ChangeAction == ChangeAction.AdCreateUser);
+            var create = outcome.Plan.FirstOrDefault(w => w.ChangeAction is ChangeAction.AdCreateUser or ChangeAction.GraphCreateUser or ChangeAction.GoogleCreateUser);
             if (create is not null && results.Any(r => r.ChangeId == create.Id && r.Status == ResultStatus.Succeeded))
             {
                 password = create.Secret;
@@ -174,10 +181,25 @@ else
             }
         }
 
+        DateTimeOffset? rest = null;
+        if (outcome.Offboarding is { } leaving && selected.PersonKey is { } key && State.Data.SearchPerson(key) is { } person)
+        {
+            rest = State.ScheduleRest(person, leaving, results);
+            foreach (var w in outcome.Plan)
+            {
+                w.Secret = null;
+            }
+        }
+
         State.RemoveScheduled(selected.Id);
         message = selected.AfterSynchronisation.Count > 0 && selected.Kind == ScheduledKind.Onboarding
             ? T["code.scheduled.run-and-removed-from-scheduled"]
             : T["code.scheduled.run-and-removed-from-scheduled-2"];
+        if (rest is { } on)
+        {
+            message += " " + T.Format("new-user.scheduled-on-0", on.ToString("dd/MM/yyyy HH:mm"));
+        }
+
         OnParametersSet();
     }
 

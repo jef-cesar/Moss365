@@ -1,0 +1,174 @@
+@using System.IO
+@using Moss365.Core.Google
+@* What goes on at Google after an offboarding (G3): the transfers to a successor and the exports of Vault, found back in
+   the change log. A finished export is saved in a folder of choice, checked, and then removed from Vault as a plan. *@
+@inject ManagementState State
+@inject IAppEnvironment Env
+
+@if (jobs.Count > 0)
+{
+    <section class="kb-kaart" id="google-lopend">
+        <h2>@T["google.jobs.title"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
+        <p class="kb-zacht">@T["google.jobs.intro"]</p>
+        <table class="kb-tabel">
+            <thead><tr><th>@T["service-health-card.what"]</th><th>@T["message-trace-card.when"]</th><th>@T["service-health-card.status"]</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var j in jobs)
+                {
+                    var job = j;
+                    <tr>
+                        <td>@(j.Kind == GoogleJobKind.Transfer ? T.Format("google.jobs.transfer", j.From, j.To) : T.Format("google.jobs.export", j.From))</td>
+                        <td class="kb-zacht">@j.Started.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@StatusText(j)</td>
+                        <td><span class="kb-filters">
+                            @if (status.TryGetValue(j.Id, out var s) && s is { State: GoogleJobState.Done, Files.Count: > 0 } && State.Can(Permission.Manage))
+                            {
+                                <button class="kb-knop kb-klein" @onclick="() => Open(job)">@T["google.export.save"]</button>
+                            }
+                            @if (j.Kind == GoogleJobKind.Export && status.ContainsKey(j.Id) && s!.State != GoogleJobState.Running && State.Can(Permission.Manage))
+                            {
+                                <button class="kb-knop kb-klein" @onclick="() => CleanUp(job)">@T["google.export.clean-up"]</button>
+                            }
+                        </span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="kb-filters">
+            <button class="kb-knop" disabled="@busy" @onclick="Refresh">@T["google.jobs.refresh"]</button>
+            @if (progress is not null) { <span class="kb-zacht">@progress</span> }
+        </div>
+
+        @if (chosen is not null && cleanUp.Count > 0 && saved is null)
+        {
+            <PlanView Plan="cleanUp" Context="@($"Uitstroom {chosen.From}")" Title="@T["google.export.remove-title"]" Executed="Removed" />
+        }
+        else if (chosen is not null)
+        {
+            <h3>@T.Format("google.jobs.export", chosen.From)</h3>
+            <p class="kb-zacht">@T.Format("google.export.folder-help", Files(chosen).Count, Mb(Files(chosen).Sum(f => f.Size)))</p>
+            <div class="kb-rij">
+                <label>@T["google.export.folder"] <input class="kb-invoer kb-breed" @bind="folder" @bind:event="oninput" aria-label="@T["google.export.folder"]" /></label>
+                @if (Env.CanChooseFolder) { <button class="kb-knop" @onclick="Browse">@T["google.export.browse"]</button> }
+                <button class="kb-knop kb-primair" disabled="@(busy || folder.Trim().Length == 0)" @onclick="Save">@T["google.export.save"]</button>
+            </div>
+            @if (error is not null) { <div class="kb-melding kb-fout">@error</div> }
+            @if (saved is not null)
+            {
+                <div class="kb-melding kb-goed">@T.Format("google.export.saved", saved.Count, folder)</div>
+                <table class="kb-tabel">
+                    <thead><tr><th>@T["start.file"]</th><th class="kb-getal">@T["file.size-mb"]</th><th>@T["file.checksum"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in saved) { <tr><td>@Path.GetFileName(f.Path)</td><td class="kb-getal">@Mb(f.Size)</td><td><code>@f.Sha256</code></td></tr> }
+                    </tbody>
+                </table>
+                <p>@T["google.export.then-remove"]</p>
+                <PlanView Plan="cleanUp" Context="@($"Uitstroom {chosen.From}")" Title="@T["google.export.remove-title"]" Executed="Removed" />
+            }
+        }
+    </section>
+}
+
+@code {
+    /// <summary>Goes up when a plan was run, so that the new work shows.</summary>
+    [Parameter] public int Round { get; set; }
+
+    private IReadOnlyList<GoogleJob> jobs = Array.Empty<GoogleJob>();
+    private readonly Dictionary<string, GoogleJobStatus> status = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> notes = new(StringComparer.Ordinal);
+    private GoogleJob? chosen;
+    private string folder = string.Empty;
+    private string? error;
+    private string? progress;
+    private bool busy;
+    private IReadOnlyList<Moss365.Core.Storage.SavedFile>? saved;
+    private IReadOnlyList<Change> cleanUp = Array.Empty<Change>();
+
+    protected override void OnParametersSet() => jobs = State.GoogleJobs();
+
+    private IReadOnlyList<GoogleExportFile> Files(GoogleJob job) => status.GetValueOrDefault(job.Id)?.Files ?? Array.Empty<GoogleExportFile>();
+
+    private static string Mb(long bytes) => (bytes / 1048576.0).ToString("0.0");
+
+    private string StatusText(GoogleJob j)
+        => notes.TryGetValue(j.Id, out var note) ? note
+            : status.TryGetValue(j.Id, out var s) ? T["google.jobs." + s.State.ToString().ToLowerInvariant()] + (s.Detail.Length > 0 ? $" ({s.Detail})" : string.Empty)
+            : T["google.jobs.unknown"];
+
+    private async Task Refresh()
+    {
+        busy = true;
+        try
+        {
+            jobs = State.GoogleJobs();
+            foreach (var j in jobs)
+            {
+                var (now, note) = await State.ReadGoogleJobAsync(j);
+                notes.Remove(j.Id);
+                if (now is not null) status[j.Id] = now;
+                if (note is not null) notes[j.Id] = note;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void CleanUp(GoogleJob job)
+    {
+        chosen = job;
+        saved = null;
+        cleanUp = new[] { GoogleLeaver.RemoveExport(job) };
+    }
+
+    private void Open(GoogleJob job)
+    {
+        chosen = job;
+        saved = null;
+        cleanUp = Array.Empty<Change>();
+        error = null;
+    }
+
+    private void Browse()
+    {
+        if (Env.ChooseFolder(T["google.export.folder"]) is { } path)
+        {
+            folder = path;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (chosen is null)
+        {
+            return;
+        }
+
+        busy = true;
+        saved = null;
+        cleanUp = Array.Empty<Change>();
+        try
+        {
+            var report = new Progress<string>(text => { progress = text; _ = InvokeAsync(StateHasChanged); });
+            (saved, error) = await State.SaveGoogleExportAsync(chosen, Files(chosen), folder, report);
+            if (saved is not null)
+            {
+                cleanUp = new[] { GoogleLeaver.RemoveExport(chosen) };
+            }
+        }
+        finally
+        {
+            progress = null;
+            busy = false;
+        }
+    }
+
+    private void Removed(IReadOnlyList<ChangeResult> results)
+    {
+        if (results.Any(r => r.Status == ResultStatus.Succeeded))
+        {
+            jobs = State.GoogleJobs();
+        }
+    }
+}

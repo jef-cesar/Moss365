@@ -140,7 +140,14 @@ public enum ChangeAction
     GcloudCreateProject,          // naam
     GcloudEnableServices,         // apis (separated by spaces)
     GcloudCreateServiceAccount,   // the service account of the part Gmail settings
-    GcloudCreateGmailKey, // its key comes back in Secret, is kept encrypted and never logged
+    GcloudCreateGmailKey,
+
+    // Google Workspace at offboarding (G3): the data to a successor, the mailbox as PST through Vault, its clean-up, and
+    // the recovery address and phone away
+    GoogleTransferData,
+    GoogleExportMailbox,
+    GoogleRemoveExport,
+    GoogleClearRecovery, // its key comes back in Secret, is kept encrypted and never logged
 }
 
 /// <summary>
@@ -185,6 +192,25 @@ public sealed class Change
     /// <summary>Secret value (e.g. the initial password). Never save or log it.</summary>
     [JsonIgnore]
     public string? Secret { get; set; }
+
+    /// <summary>The same change, run only when the change with this id went well.</summary>
+    public Change After(Guid id) => new()
+    {
+        Id = Id,
+        TargetSystem = TargetSystem,
+        ChangeAction = ChangeAction,
+        Target = Target,
+        TargetName = TargetName,
+        Parameters = Parameters,
+        Description = Description,
+        CurrentValue = CurrentValue,
+        NewValue = NewValue,
+        Warning = Warning,
+        Selected = Selected,
+        DependentOf = id,
+        Previous = Previous,
+        Secret = Secret,
+    };
 
     public string P(string key) => Parameters.TryGetValue(key, out var v) ? v : string.Empty;
 

@@ -1,10 +1,11 @@
 @page "/nieuw"
+@using Moss365.Core.Google
 @inject ManagementState State
 
 <h1>@T["menu.nieuw"]</h1>
 
 <p class="kb-zacht">
-    @Html("new-user.intro")
+    @Html("new-user.intro")@(" ")
     @if (InCloud)
     {
         @Html("new-user.cloud")
@@ -125,6 +126,47 @@
             <label><input type="checkbox" @bind="request.DefaultAdGroups" @bind:after="Clear" /> @T["new-user.add-the-default-groups-of"]</label>
         </div>
     }
+    @if (State.HasGoogle)
+    {
+        <div id="ook-in-google">
+            <h3><PlatformLabel Platform="Platform.GoogleWorkspace" /></h3>
+            @if (GoogleFollows is { } from)
+            {
+                <p class="kb-zacht">@T.Format("new-user.google.follows", Platforms.Name(from))</p>
+            }
+            else
+            {
+                <div class="kb-filters">
+                    <label><input type="checkbox" checked="@request.InGoogle" @onchange="e => { request.InGoogle = e.Value is true; Clear(); }" /> @T["new-user.google.also"]</label>
+                </div>
+                @if (request.InGoogle)
+                {
+                    <div class="kb-raster">
+                        <label>@T["google.new.domain"]
+                            <select class="kb-invoer" @bind="request.GoogleDomain" @bind:after="Clear" aria-label="@T["google.new.domain"]">
+                                @foreach (var d in State.GoogleDomains) { <option value="@d">@d</option> }
+                            </select>
+                        </label>
+                        <label>@GooglePlans.FieldName(GooglePlans.OrgUnitPath)
+                            <select class="kb-invoer" @bind="request.GoogleOrgUnit" @bind:after="Clear" aria-label="@GooglePlans.FieldName(GooglePlans.OrgUnitPath)">
+                                <option value="">@(JobProfiles.Find(State.Config, request.JobProfile)?.GoogleOrgUnit is { Length: > 0 } ou ? ou : "/")</option>
+                                @foreach (var o in GooglePlans.OrgUnits(State.Data).Where(o => o != "/")) { <option value="@o">@o</option> }
+                            </select>
+                        </label>
+                        @if (Moss365.Core.Setup.GoogleParts.IsOn(State.GoogleParts, Moss365.Core.Setup.GoogleParts.Licences))
+                        {
+                            <label>@T["setup.part.google-licences"]
+                                <select class="kb-invoer" @bind="request.GoogleLicence" @bind:after="Clear" aria-label="@T["setup.part.google-licences"]">
+                                    <option value="">@T["edit-user.none"]</option>
+                                    @foreach (var l in GoogleGroupPlans.Skus(State.Data)) { <option value="@($"{l.ProductId}|{l.SkuId}")">@GoogleGroupPlans.SkuName(l)</option> }
+                                </select>
+                            </label>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
     <PersonPicker Label="@T["code.new-user.take-over-groups-from-optional"]" Selected="request.Mirror" SelectedChanged="ChooseMirror" />
     <div class="kb-filters">
         <button class="kb-knop kb-primair" @onclick="MakeProposal">@T["new-user.preview"]</button>
@@ -166,7 +208,7 @@
 
     @if (proposal.CanBeExecuted)
     {
-        <PlanView Plan="proposal.Now" Context="@($"Nieuwe gebruiker {proposal.Upn}")" Title="@(InCloud ? "Nu in Entra" : "Nu in AD")" Executed="AfterExecute" />
+        <PlanView Plan="proposal.Now" Context="@($"Nieuwe gebruiker {proposal.Upn}")" Title="@PlanTitle" Executed="AfterExecute" />
 
         @if (!showPassword)
         {
@@ -235,7 +277,13 @@
 
     protected override void OnInitialized() => request = Saved();
 
-    private NewUserRequest Saved() => State.PageState.Form<NewUserRequest>(Form, "nieuw", "Nieuwe gebruiker");
+    // Where the mail lives in Gmail an account in Google is what a new user needs: proposed there (G3)
+    private NewUserRequest Saved() => State.PageState.Form<NewUserRequest>(Form, "nieuw", "Nieuwe gebruiker",
+        () => new NewUserRequest { InGoogle = State.HasGoogle && GoogleFollows is null && State.MailDefault == Moss365.Core.Mail.MailSystem.Gmail });
+
+    private Platform? GoogleFollows => State.HasGoogle ? State.GoogleUserSource.FollowsFrom : null;
+
+    private string PlanTitle => (InCloud ? "Nu in Entra" : "Nu in AD") + (proposal?.Now.Any(w => w.ChangeAction == ChangeAction.GoogleCreateUser) == true ? " + Google" : string.Empty);
 
     // Also show the script of the department when it is not in the list
     private IEnumerable<string> LogonScripts => string.IsNullOrWhiteSpace(request.LogonScript) || State.Config.LogonScripts.Contains(request.LogonScript, StringComparer.OrdinalIgnoreCase)
@@ -324,7 +372,7 @@
         Clear();
     }
 
-    private void MakeProposal()
+    private async Task MakeProposal()
     {
         if (request.LicenceSku?.Length == 0) request.LicenceSku = null;
         if (request.LogonScript?.Length == 0) request.LogonScript = null;
@@ -335,10 +383,16 @@
             request.Domain = Domains.FirstOrDefault();
         }
 
-        proposal = InCloud
+        var made = InCloud
             ? CloudUserPlans.NewUser(State.Data, State.Config, request, password)
             : PlanBuilder.NewUser(State.Data, State.Config, request, password);
-        password = proposal.Password;
+        if (State.HasGoogle)
+        {
+            made = OnboardingPlans.WithGoogle(made, State.Data, State.Config, request, await State.GoogleOnboardingAsync(request));
+        }
+
+        proposal = made;
+        password = made.Password;
         showPassword = false;
         followUpSaved = false;
     }

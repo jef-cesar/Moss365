@@ -141,6 +141,41 @@
                 }
             </div>
         }
+        @if (State.HasGoogle)
+        {
+            <h3>@T.Format("job-profile-editor.google-groups", jp.GoogleGroups.Count) <PlatformLabel Platform="Platform.GoogleWorkspace" /></h3>
+            <p class="kb-zacht">@T["job-profile-editor.google-help"]</p>
+            <ul class="kb-lijst">
+                @foreach (var address in jp.GoogleGroups.ToList())
+                {
+                    <li>
+                        @address
+                        @if (!State.Data.GoogleGroups.Any(g => string.Equals(g.Email, address, StringComparison.OrdinalIgnoreCase))) { <span class="kb-label">@T["start.notfound"]</span> }
+                        <button class="kb-knop kb-klein" aria-label="@address uit het profiel" @onclick="() => Change(() => jp.GoogleGroups.Remove(address))">&times;</button>
+                    </li>
+                }
+            </ul>
+            <div class="kb-raster">
+                <label>@T["job-profile-editor.google-group"]
+                    <select class="kb-invoer" aria-label="@T["job-profile-editor.google-group"]" @onchange="e => AddGoogleGroup(jp, Text(e.Value))">
+                        <option value="">@T["script-form.choose"]</option>
+                        @foreach (var g in State.Data.GoogleGroups.Where(g => !jp.GoogleGroups.Contains(g.Email, StringComparer.OrdinalIgnoreCase)).OrderBy(g => g.Email, StringComparer.OrdinalIgnoreCase))
+                        {
+                            <option value="@g.Email">@g.Name (@g.Email)</option>
+                        }
+                    </select>
+                </label>
+                <label>@Moss365.Core.Google.GooglePlans.FieldName(Moss365.Core.Google.GooglePlans.OrgUnitPath)
+                    <select class="kb-invoer" aria-label="@Moss365.Core.Google.GooglePlans.FieldName(Moss365.Core.Google.GooglePlans.OrgUnitPath)" @onchange="e => Change(() => jp.GoogleOrgUnit = Text(e.Value))">
+                        <option value="" selected="@(jp.GoogleOrgUnit is null)">@T["yesno.nochange"]</option>
+                        @foreach (var o in Moss365.Core.Google.GooglePlans.OrgUnits(State.Data).Append(jp.GoogleOrgUnit).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            <option value="@o" selected="@(string.Equals(jp.GoogleOrgUnit, o, StringComparison.OrdinalIgnoreCase))">@o</option>
+                        }
+                    </select>
+                </label>
+            </div>
+        }
         <p class="kb-zacht">@T["job-profile-editor.the-app-never-gives-dynamic"]</p>
     </section>
 }
@@ -213,6 +248,14 @@
         if (smtp is not null && !jp.Mailboxes.Contains(smtp, StringComparer.OrdinalIgnoreCase))
         {
             await Change(() => jp.Mailboxes.Add(smtp));
+        }
+    }
+
+    private async Task AddGoogleGroup(JobProfile jp, string? address)
+    {
+        if (address is not null && !jp.GoogleGroups.Contains(address, StringComparer.OrdinalIgnoreCase))
+        {
+            await Change(() => jp.GoogleGroups.Add(address));
         }
     }
 

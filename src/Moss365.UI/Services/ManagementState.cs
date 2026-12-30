@@ -40,6 +40,12 @@ public interface IAppEnvironment
 
     /// <summary>The Windows Task Scheduler for reading without a window (R18); null outside the Windows app.</summary>
     IUnattendedScheduler? Scheduler => null;
+
+    /// <summary>Windows can ask for a folder (G3); elsewhere the path is typed.</summary>
+    bool CanChooseFolder => false;
+
+    /// <summary>Asks for a folder in a window of Windows; null when nothing was chosen.</summary>
+    string? ChooseFolder(string title) => null;
 }
 
 /// <summary>The Windows Task Scheduler for reading without a window (R18): one task per tenant.</summary>

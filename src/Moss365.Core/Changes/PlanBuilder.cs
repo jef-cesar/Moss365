@@ -27,6 +27,15 @@ public sealed class NewUserRequest
 
     /// <summary>The domain of the new account in the cloud when the kind of user does not say it (0.31).</summary>
     public string? Domain { get; set; }
+
+    /// <summary>Also make the account in Google Workspace (G3), where Google keeps its own users.</summary>
+    public bool InGoogle { get; set; }
+
+    public string? GoogleDomain { get; set; }
+    public string? GoogleOrgUnit { get; set; }
+
+    /// <summary>"product|sku" of a Google licence, or null.</summary>
+    public string? GoogleLicence { get; set; }
 }
 
 /// <summary>What the app suggests for a new user: the derived names and two plans (now and after the
@@ -104,6 +113,34 @@ public sealed class OffboardingOptions
     public bool ToSharedMailbox { get; set; }
     public bool RemoveLicences { get; set; }
     public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    // G3: the mail and the data. Everything off by default, so that an offboarding scheduled before 0.45 stays the same.
+
+    /// <summary>The key of the person who takes over (usually the manager).</summary>
+    public string? Successor { get; set; }
+
+    public bool AutoReply { get; set; }
+    public string ReplyText { get; set; } = string.Empty;
+    public bool ForwardToSuccessor { get; set; }
+    public bool MailboxAccess { get; set; }
+
+    /// <summary>The last day of the reply, the forwarding and (in Gmail) the account; null = 30 days after leaving.</summary>
+    public DateOnly? MailUntil { get; set; }
+
+    /// <summary>Drive and Calendar of Google to the successor.</summary>
+    public bool TransferData { get; set; }
+
+    /// <summary>The Gmail mailbox as PST through Google Vault.</summary>
+    public bool ExportMailbox { get; set; }
+
+    /// <summary>The organisational unit of Google to move the account to; empty = leave it where it is.</summary>
+    public string? GoogleOrgUnit { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WantsMail => AutoReply || ForwardToSuccessor || MailboxAccess;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WantsSuccessor => ForwardToSuccessor || MailboxAccess || TransferData;
 }
 
 /// <summary>Builds the plans (lists of changes) for the four kinds of management actions.</summary>

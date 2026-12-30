@@ -10,7 +10,7 @@ feature needs a server or a service of the makers.
 Plan: [docs/roadmap-1.0.md](docs/roadmap-1.0.md). Current state: R1 to R14 are done (0.37.0); R16 to R20 have their first
 version in 0.39.0 and are complete in 0.40.0 (only the test in a test tenant remains, issue 19); G0, the platform basis,
 has its first version for 0.41.0 (issue 46), and so have R21 (issue 44: every item; the logon name in AD stays a limitation,
-issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0 and Microsoft 365 without an app registration (U42) with 0.44.0; R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
+issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0, Microsoft 365 without an app registration (U42) with 0.44.0 and G3 (issue 49: onboarding and offboarding over all platforms) with 0.45.0; R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
 per tenant, several tenants, snapshots, the set-up wizard, maintenance, encryption, updates and the script library. The code targets .NET 10 (U22, in the CHANGELOG under 0.39.0: .NET 8 has no support since 10 November 2026; `bunit` stays 1.40 until a separate move to bUnit 2). Next, before 1.0 (decided 26 November 2026, U15): R16 security advice (explanation, solving as a plan, guided for high risk, exceptions, hardening score, compromised account), R17 devices and Intune (a destructive action: one device per plan, never a personal device; a device record is deleted only after 90 days disabled), R18 own data (sign-in and audit logs kept locally, reading without a window), R19 the overview (All tenants: only scores and counts, never stored together), R20 access reviews; then (27 November 2026, U27 and U28) G0 the platform basis (Google Workspace as a third system per tenant,
 platform labels, where the mail lives, linking persons, the source of truth), R21 edit every object (every field, one
 intuitive way of editing, plans with undo), R22 the mailbox as PST at offboarding, and G1 to G5 Google Workspace
@@ -123,6 +123,15 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   (`Connections/Google/GmailTokens.cs`, only `GoogleParts.GmailScopes`); `Register-GoogleApp.ps1 -Gmail`. The roles:
   password and signing out Helpdesk, members GroupMembers (an owner or manager Manage), a Google administrator as
   target needs Privileged.
+- Onboarding and offboarding over all platforms (G3): `Changes/OffboardingPlans.cs` (`Build` with an `OffboardingContext`
+  read by `ManagementState.Leaving.cs`: where the mail lives, the source of Google, its groups and Gmail settings; returns
+  the plan, notes, and `Later` steps that `ScheduleRest` puts under Gepland) and `OnboardingPlans.WithGoogle`. A suspended
+  Google account gets no mail: with a reply or forwarding in Gmail it stays on until the last day with an unknown password.
+  New choices in `OffboardingOptions` are off by default (they are saved in scheduled actions). `Google/GoogleLeaver.cs`:
+  the parts `google-data-transfer` and `google-vault`, `GoogleTransferData`/`GoogleExportMailbox` (the id of the job is the
+  message in the change log; `Jobs` finds them back, nothing else is kept), `GoogleRemoveExport`, `GoogleClearRecovery`;
+  calls in `Connections/Google/GoogleLeaverCalls.cs`; screen `GoogleLeaverJobs`; files of a person go through
+  `Storage/SavedFile.cs` (a folder of choice, `.part`, MD5 of the source, SHA-256, never overwritten).
 - Linking persons (G0, U32): `Linking/PersonLinks.cs` (AD and Entra by the anchor as before; a Google account by address,
   employee id, alias; links by hand win, document `koppelingen`; doubtful cases, also AD accounts not synchronised next
   to a cloud account with their address), applied in `State.Data` once there are Google users; page `koppelingen`.

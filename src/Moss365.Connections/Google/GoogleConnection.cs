@@ -79,6 +79,16 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             probes.Add((Texts.T["google.read.alerts"], $"{AlertCenter}/alerts?pageSize=1", "alertcenter.googleapis.com"));
         }
 
+        if (PartOn(Core.Setup.GoogleParts.DataTransfer))
+        {
+            probes.Add((Texts.T["setup.part.google-data-transfer"], $"{DataTransfer}/applications?maxResults=1", "admin.googleapis.com"));
+        }
+
+        if (PartOn(Core.Setup.GoogleParts.Vault))
+        {
+            probes.Add((Texts.T["setup.part.google-vault"], $"{Vault}/matters?pageSize=1", "vault.googleapis.com"));
+        }
+
         foreach (var (name, url, api) in probes)
         {
             try
