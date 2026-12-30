@@ -44,6 +44,19 @@ public sealed class DocumentTokenStore : ITokenCacheStore
     public void Clear() => _db.DeleteDocument(_document);
 }
 
+/// <summary>How a tenant signs in to Microsoft 365 (U42).</summary>
+public enum MicrosoftSignIn
+{
+    /// <summary>With an app registration of the organisation itself (the default).</summary>
+    AppRegistration = 0,
+
+    /// <summary>With Microsoft's own PowerShell modules, in a process of their own.</summary>
+    PowerShell = 1,
+
+    /// <summary>With the client of Microsoft Graph PowerShell, in the sign-in of Moss365.</summary>
+    MicrosoftClient = 2,
+}
+
 public sealed class ConnectionSettings
 {
     /// <summary>Domain controller (name or IP), e.g. dc01.contoso.internal.</summary>
@@ -107,8 +120,21 @@ public sealed class ConnectionSettings
     /// real secret; it stays in the (encrypted) tenant database and is never logged or shown.</summary>
     public string GoogleClientSecret { get; set; } = string.Empty;
 
+    /// <summary>U42: how this tenant signs in to Microsoft 365; an own app registration unless chosen otherwise.</summary>
+    public MicrosoftSignIn MicrosoftSignIn { get; set; }
+
+    /// <summary>The permission parts that are on (set by the app from the organisation settings): without an app
+    /// registration the sign-in itself asks for the permissions.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> GraphParts { get; set; } = Array.Empty<string>();
+
+    /// <summary>No app registration of the organisation: an app of Microsoft signs in, so there are no profiles (U43) and
+    /// Exchange signs in by itself.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WithoutApp => MicrosoftSignIn != MicrosoftSignIn.AppRegistration;
+
     public bool AdFilled => AdServer.Trim().Length > 0;
-    public bool GraphFilled => TenantId.Trim().Length > 0 && ClientId.Trim().Length > 0;
+    public bool GraphFilled => TenantId.Trim().Length > 0 && (WithoutApp || ClientId.Trim().Length > 0);
     public bool GoogleFilled => GoogleDomain.Trim().Length > 0 && GoogleClientId.Trim().Length > 0;
 }
 
@@ -226,6 +252,9 @@ public interface IGraphConnection
     /// <summary>Secrets and certificates of app registrations, application permissions and consents (0.34); null where
     /// that is not possible.</summary>
     Task<Security.AppsReading?> ReadAppsAsync(CancellationToken cancel) => Task.FromResult<Security.AppsReading?>(null);
+
+    /// <summary>Who may use Microsoft's shared app of Graph PowerShell, and with which permissions (U42).</summary>
+    Task<Security.SharedApp?> ReadSharedAppAsync(CancellationToken cancel) => Task.FromResult<Security.SharedApp?>(null);
 
     /// <summary>Microsoft service health and the message center (0.37); null where that cannot be read.</summary>
     Task<Reporting.ServiceHealthReading?> ReadServiceHealthAsync(CancellationToken cancel) => Task.FromResult<Reporting.ServiceHealthReading?>(null);

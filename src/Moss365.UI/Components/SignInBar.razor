@@ -3,6 +3,20 @@
 @inject ManagementState State
 @inject IJSRuntime JS
 
+@* U42: Microsoft's own window asks to sign in, so there is no link *@
+@if (State.SignInEvent.InWindow)
+{
+    <div class="kb-aanmelden" role="alert">
+        <div class="kb-aanmelden-tekst">
+            <strong><span aria-hidden="true">🔑</span> @(State.SignInEvent.InBrowser ? T["signin.exchange"] : T["signin.window"])</strong>
+            <span>@(State.SignInEvent.InBrowser ? T["signin.exchange.how"] : T["signin.window.how"])</span>
+        </div>
+        <div class="kb-filters">
+            <button class="kb-knop" @onclick="State.SignInEvent.Cancel">@T["action.cancel"]</button>
+        </div>
+    </div>
+}
+
 @if (State.SignInEvent.Link is { } link)
 {
     <div class="kb-aanmelden" role="alert">

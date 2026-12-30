@@ -35,7 +35,7 @@
         @T["connections.what-the-tenant-does-not"]
     </p>
     <p class="kb-zacht">
-        @Html("connections.roles", State.Config.RolesModeEffective switch { RolesMode.Off => T["connections.roles.off"], RolesMode.Required => T["connections.roles.required"], _ => T["connections.roles.transition"] })
+        @Html("connections.roles", State.RolesMode switch { RolesMode.Off => T["connections.roles.off"], RolesMode.Required => T["connections.roles.required"], _ => T["connections.roles.transition"] })
     </p>
 </section>
 
@@ -75,10 +75,14 @@
         <label>@T["set-up-tenant.tenant-id"]</label>
         <input class="kb-invoer kb-breed" @bind="State.Settings.TenantId" />
     </div>
+    <MicrosoftSignInPanel />
+    @if (!State.WithoutApp)
+    {
     <div class="kb-rij">
         <label>@T["set-up-tenant.client-id"]</label>
         <input class="kb-invoer kb-breed" placeholder="@T["connections.application-client-id-of-the"]" @bind="State.Settings.ClientId" />
     </div>
+    }
     <div class="kb-rij">
         <label>@T["connections.admin-account"]</label>
         <input class="kb-invoer kb-breed" placeholder="bv. naam@contoso.com" @bind="State.Settings.ManagementUpn" />
@@ -90,9 +94,12 @@
     <p class="kb-zacht">
         @T["connections.then-you-do-not-have"]
     </p>
+    @if (!State.WithoutApp)
+    {
     <p class="kb-zacht">
         @Html("connections.entra.help")
     </p>
+    }
 </section>
 }
 

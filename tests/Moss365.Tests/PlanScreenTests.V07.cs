@@ -143,6 +143,8 @@ public sealed partial class PlanScreenTests
         // The new value reaches the panel through the page (an event callback): wait for that render
         cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Uitvoeren"));
         cut.Find("input[list=kb-keuzes-mailbox]").Change("info@test.be");
+        // Back to the value of the preview: the same wait
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("button"), b => b.TextContent == "Uitvoeren"));
 
         cut.FindAll("button").First(b => b.TextContent == "Uitvoeren").Click();
         cut.FindAll("button").First(b => b.TextContent.StartsWith("Ja, uitvoeren", StringComparison.Ordinal)).Click();

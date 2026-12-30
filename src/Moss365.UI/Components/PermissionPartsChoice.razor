@@ -1,0 +1,25 @@
+@* The write permissions per part (U25): a broad or rarely needed permission is only asked when its part is on *@
+@using Moss365.Core.Setup
+@inherits RefreshingPage
+
+<fieldset class="kb-kaart" id="onderdelen">
+    <legend>@T["setup.parts"]</legend>
+    <p class="kb-zacht">@T["setup.parts.help"]</p>
+    @foreach (var part in PermissionParts.All)
+    {
+        var key = part.Key;
+        <label><input type="checkbox" checked="@PermissionParts.IsOn(State.Config.PermissionParts, key)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric)"
+                      @onchange="e => Set(key, e.Value is true)" /> @part.Name <span class="kb-zacht">(@string.Join(", ", part.GraphScopes))</span></label>
+        <p class="kb-zacht">@part.Explanation</p>
+    }
+</fieldset>
+
+@code {
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task Set(string key, bool on)
+    {
+        State.SetPermissionPart(key, on);
+        await Changed.InvokeAsync();
+    }
+}

@@ -71,7 +71,7 @@ public sealed class PowerShellProcess : IPowerShellStarter
         return (process.ExitCode, await errors);
     }
 
-    private static string SearchPowerShell()
+    internal static string SearchPowerShell()
     {
         var candidates = new[]
         {
@@ -485,14 +485,7 @@ public sealed class ExchangeConnection : IExchangeConnection, IExecutor
 
     internal async Task<IReadOnlyList<Result>> RunScriptAsync(IReadOnlyList<Command> commands, CancellationToken cancel)
     {
-        Directory.CreateDirectory(_workFolder);
-        var script = Path.Combine(_workFolder, "Exchange.ps1");
-        await using (var source = typeof(ExchangeConnection).Assembly.GetManifestResourceStream("Exchange.ps1")
-                                ?? throw new InvalidOperationException(Texts.T["code.exchange-connection.exchange-ps1-is-missing-in"]))
-        await using (var target = File.Create(script))
-        {
-            await source.CopyToAsync(target, cancel);
-        }
+        var script = await EmbeddedScript.PlaceAsync("Exchange.ps1", _workFolder, cancel);
 
         var id = Guid.NewGuid().ToString("N");
         var input = Path.Combine(_workFolder, $"opdrachten-{id}.json");

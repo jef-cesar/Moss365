@@ -10,6 +10,9 @@
     Secrets: the tokens come only via environment variables of this process (MOSS365_EXO_TOKEN, MOSS365_GRAPH_TOKEN)
     and the AD password via the input (stdin). They are removed from the environment right away and never written.
 
+    Without an app registration (-EigenExchange, -EigenGraph) the modules of Microsoft sign in by themselves here, with
+    Microsoft's own sign-in; then there are no tokens of the app.
+
     Exit codes: 0 succeeded, 1 stopped with an error, 2 done with errors, 3 preview not possible, 4 connection failed.
 #>
 [CmdletBinding()]
@@ -23,7 +26,12 @@ param(
     [string]$Upn,
     [string]$AdServer,
     [string]$AdGebruiker,
-    [switch]$AdWachtwoord
+    [switch]$AdWachtwoord,
+    [switch]$EigenExchange,
+    [switch]$EigenGraph,
+    [string]$TenantId,
+    [string]$Rechten,
+    [switch]$Bewaren
 )
 
 $ErrorActionPreference = 'Stop'
@@ -122,6 +130,7 @@ $diensten = @($Verbinding -split '[,;+]' | ForEach-Object { $_.Trim().ToLowerInv
 
 # ---- Help for scripts: Microsoft Graph without the Graph module (no clash with Exchange) ----
 $global:MossGraphToken = $graphToken
+$global:MossGraphModule = $false
 function global:Invoke-MossGraph {
     <#
     .SYNOPSIS
@@ -136,13 +145,16 @@ function global:Invoke-MossGraph {
         [hashtable]$Headers = @{},
         [switch]$Alles
     )
-    if (-not $global:MossGraphToken) { throw 'No Graph connection: add Graph to the connections of this script.' }
+    if (-not $global:MossGraphToken -and -not $global:MossGraphModule) { throw 'No Graph connection: add Graph to the connections of this script.' }
     $uri = if ($Pad -match '^https://') { $Pad } else { 'https://graph.microsoft.com/v1.0' + $(if ($Pad.StartsWith('/')) { $Pad } else { '/' + $Pad }) }
-    $h = @{ Authorization = "Bearer $global:MossGraphToken" }
+    $h = @{}
+    if (-not $global:MossGraphModule) { $h['Authorization'] = "Bearer $global:MossGraphToken" }
     foreach ($k in $Headers.Keys) { $h[$k] = $Headers[$k] }
     $param = @{ Method = $Methode; Uri = $uri; Headers = $h }
-    if ($null -ne $Inhoud) { $param['Body'] = ($Inhoud | ConvertTo-Json -Depth 10); $param['ContentType'] = 'application/json' }
-    $r = Invoke-RestMethod @param
+    if ($null -ne $Inhoud) { $param['Body'] = ($Inhoud | ConvertTo-Json -Depth 10); $param['ContentType'] = 'application/json; charset=utf-8' }
+    # Without an app registration the module of Microsoft has the sign-in; the app never has its token
+    $opdracht = if ($global:MossGraphModule) { $param['OutputType'] = 'PSObject'; 'Invoke-MgGraphRequest' } else { 'Invoke-RestMethod' }
+    $r = & $opdracht @param
     if (-not $Alles) { return $r }
     $alle = New-Object System.Collections.Generic.List[object]
     while ($true) {
@@ -150,15 +162,36 @@ function global:Invoke-MossGraph {
         $volgende = $r.'@odata.nextLink'
         if (-not $volgende) { break }
         $param['Uri'] = $volgende
-        $r = Invoke-RestMethod @param
+        $r = & $opdracht @param
     }
     return $alle
+}
+
+function Assert-MossTenant {
+    param([string[]]$Hier)
+    $id = [guid]::Empty
+    if (-not [guid]::TryParse($TenantId, [ref]$id)) { throw 'The tenant ID of Moss365 is not an id (Connections); fill in the id, so that a script never runs in another tenant.' }
+    if ($Hier.Count -eq 0 -or @($Hier | Where-Object { $_ -ne $TenantId }).Count -gt 0) {
+        throw "Signed in to another tenant ($($Hier -join ', ')) than the one of Moss365 ($TenantId)."
+    }
 }
 
 # ---- Connect ----
 try {
     # Graph first, then Exchange: each loads its own version of MSAL, and in the reverse order they clash
-    if ($diensten -contains 'graph') {
+    if ($diensten -contains 'graph' -and $EigenGraph) {
+        Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+        $bekend = @((Get-Command Connect-MgGraph).Parameters.Keys)
+        $aanmelding = @{ TenantId = $TenantId; Scopes = @($Rechten -split ','); ContextScope = $(if ($Bewaren) { 'CurrentUser' } else { 'Process' }); ErrorAction = 'Stop' }
+        if ($bekend -contains 'NoWelcome') { $aanmelding['NoWelcome'] = $true }
+        if ($Upn -and $bekend -contains 'LoginHint') { $aanmelding['LoginHint'] = $Upn }
+        Connect-MgGraph @aanmelding | Out-Null
+        # Whoever signs in could choose another organisation: a script never runs there
+        Assert-MossTenant -Hier @("$((Get-MgContext).TenantId)")
+        $global:MossGraphModule = $true
+        Send-Moss 'info' @{ t = 'Connected to Microsoft Graph with the module of Microsoft.' }
+    }
+    elseif ($diensten -contains 'graph') {
         if (-not $graphToken) { throw 'No sign-in for Microsoft Graph: sign in in the app (Connections).' }
         if (Get-Module -ListAvailable Microsoft.Graph.Authentication) {
             try {
@@ -178,11 +211,15 @@ try {
     }
 
     if ($diensten -contains 'exchange') {
-        if (-not $exoToken) { throw 'No sign-in for Exchange Online: sign in in the app (Connections).' }
+        if (-not $exoToken -and -not $EigenExchange) { throw 'No sign-in for Exchange Online: sign in in the app (Connections).' }
         Import-Module ExchangeOnlineManagement -ErrorAction Stop
-        $exo = @{ AccessToken = $exoToken; ShowBanner = $false }
+        $exo = @{ ShowBanner = $false }
+        if ($exoToken) { $exo['AccessToken'] = $exoToken }
+        # Its own sign-in: through the browser, as in Exchange.ps1 (the Windows sign-in clashes with the Graph module)
+        elseif (@((Get-Command Connect-ExchangeOnline).Parameters.Keys) -contains 'DisableWAM') { $exo['DisableWAM'] = $true }
         if ($Upn) { $exo['UserPrincipalName'] = $Upn }
         Connect-ExchangeOnline @exo
+        if (-not $exoToken) { Assert-MossTenant -Hier @(Get-ConnectionInformation | ForEach-Object { "$($_.TenantID)" }) }
         Send-Moss 'info' @{ t = 'Connected to Exchange Online.' }
     }
 

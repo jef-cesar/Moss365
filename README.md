@@ -32,6 +32,8 @@ installs per user, no administrator rights, and updates itself.
 3. **Instellingen > Tenant inrichten**: type a domain of your organisation, sign in once as an Application or Global
    Administrator, and confirm the plan. The app creates the app registration `Moss365`, the profiles and their groups,
    and fills in the connection settings itself. Then **Controle van deze pc** installs what is missing.
+   No app registration allowed in your organisation? Then choose there to work through Microsoft's PowerShell or with
+   Microsoft's app: [Microsoft 365 without an app registration](docs/without-app-registration.md).
 
 ## How Moss365 works
 
