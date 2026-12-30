@@ -19,6 +19,14 @@
 .PARAMETER Upn
     Admin account to fill in the sign-in beforehand.
 
+.PARAMETER TenantId
+    The tenant of Moss365. When the module signs in by itself, a sign-in at another tenant is refused.
+
+.PARAMETER Sessie
+    Stay open and take the jobs from the input, one line each: base64 of { "opdrachten", "uitvoer" } (the two files
+    above). For a tenant without an app registration: the module then signs in once, in the browser, and not at every
+    action. On the output: "MOSS aanmelden" and "MOSS aangemeld" around a sign-in, "MOSS klaar" after every job.
+
 .PARAMETER ZonderVerbinding
     For tests: do not load the module and do not sign in (the cmdlets are faked then).
 
@@ -31,9 +39,11 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$Opdrachten,
-    [Parameter(Mandatory = $true)][string]$Uitvoer,
+    [string]$Opdrachten,
+    [string]$Uitvoer,
     [string]$Upn,
+    [string]$TenantId,
+    [switch]$Sessie,
     [switch]$ZonderVerbinding,
     [int]$WachtSeconden = 10
 )
@@ -638,50 +648,103 @@ function New-ExoAanmelding {
     return $aanmelding
 }
 
-$lijst = @(Get-Content -LiteralPath $Opdrachten -Raw -Encoding UTF8 | ConvertFrom-Json)
+function Test-ExoTenant {
+    # The module signs in by itself, so whoever signs in could choose an account of another organisation: never work
+    # there. Gives what is wrong, or nothing. The tenant is an id, or one of the domains of the organisation.
+    param([string]$TenantId, [object[]]$Verbindingen)
+    if (-not $TenantId) { return }
+    $id = [guid]::Empty
+    if ([guid]::TryParse($TenantId, [ref]$id)) {
+        $hier = @($Verbindingen | Where-Object { $_ } | ForEach-Object { "$($_.TenantID)" } | Where-Object { $_ })
+        if ($hier.Count -eq 0) { return 'The module does not say which tenant it signed in to; Moss365 needs to be sure.' }
+        if (@($hier | Where-Object { $_ -ne $TenantId }).Count -gt 0) { return "Signed in to another tenant ($($hier -join ', ')) than the one of Moss365 ($TenantId)." }
+        return
+    }
+    if (@(Get-AcceptedDomain -ErrorAction Stop | ForEach-Object { "$($_.DomainName)" }) -notcontains $TenantId) {
+        return "Signed in to another tenant than the one of Moss365 ($TenantId)."
+    }
+}
 
-$verbindingsFout = $null
-if (-not $ZonderVerbinding) {
+function Invoke-Lijst {
+    # Runs every command of a list; with an error of the connection every command failed with that message
+    param([object[]]$Lijst, [string]$VerbindingsFout)
+    foreach ($o in $Lijst) {
+        if ($VerbindingsFout) {
+            [pscustomobject]@{ id = $o.id; status = 'Mislukt'; melding = $VerbindingsFout; data = $null }
+            continue
+        }
+        $parameters = $null
+        try {
+            if (-not $Toegestaan.ContainsKey([string]$o.op)) { throw "Command '$($o.op)' is not allowed." }
+            $parameters = ConvertTo-OpdrachtParameters -Op $o.op -Ruw $o.params
+            $data = Invoke-Opdracht -Op $o.op -P $parameters
+            [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = ''; data = $data }
+        }
+        catch {
+            $melding = $_.Exception.Message
+            if ($o.op -eq 'LidToevoegen' -and $melding -match 'already a member') {
+                [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = 'Was al lid.'; data = $null }
+            }
+            elseif ($o.op -eq 'RechtVerwijderen' -and $melding -match "doesn't exist|does not exist|bestaat niet") {
+                [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = 'Recht stond er al niet meer.'; data = $null }
+            }
+            else {
+                [pscustomobject]@{ id = $o.id; status = 'Mislukt'; melding = $melding; data = $null }
+            }
+        }
+    }
+}
+
+function Read-Lijst { param([string]$Pad) @(Get-Content -LiteralPath $Pad -Raw -Encoding UTF8 | ConvertFrom-Json) }
+
+function Write-Lijst {
+    param([object[]]$Resultaten, [string]$Pad)
+    Set-Content -LiteralPath $Pad -Value (ConvertTo-Json -InputObject @($Resultaten) -Depth 6) -Encoding UTF8
+}
+
+# Signs in; run with a dot, so that the commands of the module are there for the whole script
+$Verbind = {
+    $verbindingsFout = $null
     try {
         Import-Module ExchangeOnlineManagement -ErrorAction Stop
         $token = $env:MOSS365_EXO_TOKEN
         $env:MOSS365_EXO_TOKEN = $null
         $aanmelding = New-ExoAanmelding -Upn $Upn -Token $token -BeschikbareParameters @((Get-Command Connect-ExchangeOnline).Parameters.Keys)
         Connect-ExchangeOnline @aanmelding
+        if (-not $token) { $verbindingsFout = Test-ExoTenant -TenantId $TenantId -Verbindingen $(if ($TenantId) { @(Get-ConnectionInformation) }) }
+        if ($verbindingsFout) { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue }
     }
     catch {
         $verbindingsFout = "Signing in to Exchange Online failed: $($_.Exception.Message)"
     }
 }
 
-$resultaten = foreach ($o in $lijst) {
-    if ($verbindingsFout) {
-        [pscustomobject]@{ id = $o.id; status = 'Mislukt'; melding = $verbindingsFout; data = $null }
-        continue
-    }
-    $parameters = $null
-    try {
-        if (-not $Toegestaan.ContainsKey([string]$o.op)) { throw "Command '$($o.op)' is not allowed." }
-        $parameters = ConvertTo-OpdrachtParameters -Op $o.op -Ruw $o.params
-        $data = Invoke-Opdracht -Op $o.op -P $parameters
-        [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = ''; data = $data }
-    }
-    catch {
-        $melding = $_.Exception.Message
-        if ($o.op -eq 'LidToevoegen' -and $melding -match 'already a member') {
-            [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = 'Was al lid.'; data = $null }
+if ($Sessie) {
+    function Send-Regel { param([string]$Tekst) [Console]::Out.WriteLine("MOSS $Tekst"); [Console]::Out.Flush() }
+    $verbonden = $false
+    # Until Moss365 closes the input, so also when the app stops
+    while ($null -ne ($regel = [Console]::In.ReadLine())) {
+        if (-not $regel.Trim()) { continue }
+        $taak = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($regel.Trim())) | ConvertFrom-Json
+        if ($verbonden) { $verbonden = @(Get-ConnectionInformation -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Connected' }).Count -gt 0 }
+        if (-not $verbonden) {
+            Send-Regel 'aanmelden'
+            . $Verbind
+            $verbonden = -not $verbindingsFout
+            Send-Regel 'aangemeld'
         }
-        elseif ($o.op -eq 'RechtVerwijderen' -and $melding -match "doesn't exist|does not exist|bestaat niet") {
-            [pscustomobject]@{ id = $o.id; status = 'Gelukt'; melding = 'Recht stond er al niet meer.'; data = $null }
-        }
-        else {
-            [pscustomobject]@{ id = $o.id; status = 'Mislukt'; melding = $melding; data = $null }
-        }
+        Write-Lijst -Resultaten @(Invoke-Lijst -Lijst (Read-Lijst $taak.opdrachten) -VerbindingsFout $verbindingsFout) -Pad $taak.uitvoer
+        Send-Regel 'klaar'
     }
+    if ($verbonden) { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue }
+    exit 0
 }
 
-$json = ConvertTo-Json -InputObject @($resultaten) -Depth 6
-Set-Content -LiteralPath $Uitvoer -Value $json -Encoding UTF8
+if (-not $Opdrachten -or -not $Uitvoer) { throw 'Give -Opdrachten and -Uitvoer, or -Sessie.' }
+$lijst = Read-Lijst $Opdrachten
+$verbindingsFout = $null
+if (-not $ZonderVerbinding) { . $Verbind }
+Write-Lijst -Resultaten @(Invoke-Lijst -Lijst $lijst -VerbindingsFout $verbindingsFout) -Pad $Uitvoer
 
 if (-not $ZonderVerbinding -and -not $verbindingsFout) {
     Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue

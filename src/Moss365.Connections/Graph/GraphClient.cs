@@ -25,9 +25,10 @@ public sealed class GraphClient
     public const string Base = "https://graph.microsoft.com/v1.0";
 
     private readonly HttpClient _http;
-    private readonly Func<CancellationToken, Task<string>> _token;
+    private readonly Func<CancellationToken, Task<string>>? _token;
 
-    public GraphClient(HttpClient http, Func<CancellationToken, Task<string>> token)
+    /// <param name="token">The access token per request, or null when what is under the client signs in (PowerShell, U42).</param>
+    public GraphClient(HttpClient http, Func<CancellationToken, Task<string>>? token)
     {
         _http = http;
         _token = token;
@@ -150,7 +151,11 @@ public sealed class GraphClient
         for (var attempt = 1; ; attempt++)
         {
             using var request = new HttpRequestMessage(method, path.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? path : Base + path);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await _token(cancel));
+            if (_token is not null)
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await _token(cancel));
+            }
+
             request.Headers.Add("ConsistencyLevel", "eventual");
             // The BitLocker API asks who calls (0.33); harmless for the rest
             request.Headers.Add("ocp-client-name", "Moss365");

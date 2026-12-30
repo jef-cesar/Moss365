@@ -50,8 +50,44 @@ public sealed class ConnectionFactory : IConnectionFactory
             return null;
         }
 
+        if (settings.MicrosoftSignIn == MicrosoftSignIn.PowerShell)
+        {
+            // U42: Microsoft's own module signs in and sends the requests; everything above the HTTP client stays the same
+            if (_withoutWindow || Session(settings) is not { } session)
+            {
+                return null;
+            }
+
+            return new GraphConnection(new GraphClient(session.Http, null), () => session.PowerShell.SignedInAs, () => null, session.PowerShell.ConnectAsync,
+                _ => Task.FromResult(session.PowerShell.Connected));
+        }
+
+        EndSessions(exchangeToo: !settings.WithoutApp);
         var token = Token(settings);
         return new GraphConnection(new GraphClient(_http, token.TokenAsync), () => token.SignedInAs, () => token.AppRoles, token.TokenAsync, token.SilentAsync);
+    }
+
+    private (PowerShellSession PowerShell, HttpClient Http)? _session;
+    private string? _sessionKey;
+
+    /// <summary>The PowerShell session of a tenant without an app registration (U42): one while the app is open.</summary>
+    private (PowerShellSession PowerShell, HttpClient Http)? Session(ConnectionSettings settings)
+    {
+        var scopes = Core.Setup.PermissionParts.GraphScopes(settings.GraphParts);
+        var key = $"{settings.TenantId.Trim()}|{settings.ManagementUpn.Trim()}|{settings.RememberSignIn}|{string.Join(',', scopes)}";
+        lock (_lock)
+        {
+            if (_session is null || _sessionKey != key)
+            {
+                _session?.PowerShell.Dispose();
+                var session = new PowerShellSession(new PowerShellSignIn(settings.TenantId, scopes, settings.ManagementUpn, settings.RememberSignIn), _signIn);
+                // Signing in may take longer than a request: the session has its own limits
+                _session = (session, new HttpClient(new PowerShellGraphHandler(session)) { Timeout = Timeout.InfiniteTimeSpan });
+                _sessionKey = key;
+            }
+
+            return _session;
+        }
     }
 
     private Google.GoogleSignIn? _google;
@@ -148,13 +184,79 @@ public sealed class ConnectionFactory : IConnectionFactory
 
         // With a Tenant and Client ID: the same sign-in as Graph (link in the app); otherwise Exchange signs in by
         // itself
+        // Without an app registration (U42) Exchange always signs in by itself, with Microsoft's own client of its module
+        if (settings.WithoutApp)
+        {
+            return new ExchangeConnection(settings.ManagementUpn, ExchangeSession(settings));
+        }
+
         var token = settings.GraphFilled ? Token(settings) : null;
         return new ExchangeConnection(settings.ManagementUpn, new PowerShellProcess(), token: token is null ? null : token.ExchangeTokenAsync,
             signedInAs: token is null ? null : () => token.SignedInAs);
     }
 
+    private ExchangeSession? _exchangeSession;
+    private string? _exchangeKey;
+
+    /// <summary>The Exchange session of a tenant without an app registration: one while the app is open, so that the module
+    /// signs in once. Graph signs in first: never two sign-ins at the same time.</summary>
+    private ExchangeSession ExchangeSession(ConnectionSettings settings)
+    {
+        var key = $"{settings.TenantId.Trim()}|{settings.ManagementUpn.Trim()}|{settings.MicrosoftSignIn}";
+        lock (_lock)
+        {
+            if (_exchangeSession is null || _exchangeKey != key)
+            {
+                _exchangeSession?.Dispose();
+                _exchangeSession = new ExchangeSession(settings.TenantId, async cancel =>
+                {
+                    if (settings.GraphFilled && Graph(settings) is { } graph)
+                    {
+                        await graph.SignInAsync(cancel);
+                    }
+
+                    return SignedInAs(settings);
+                }, _signIn);
+                _exchangeKey = key;
+            }
+
+            return _exchangeSession;
+        }
+    }
+
+    /// <summary>Another way of signing in was chosen: the open processes with the previous sign-in stop.</summary>
+    private void EndSessions(bool exchangeToo)
+    {
+        lock (_lock)
+        {
+            _session?.PowerShell.Dispose();
+            _session = null;
+            _sessionKey = null;
+            if (exchangeToo)
+            {
+                _exchangeSession?.Dispose();
+                _exchangeSession = null;
+                _exchangeKey = null;
+            }
+        }
+    }
+
+    /// <summary>Who is signed in without an app registration, to fill in the sign-in of Exchange beforehand.</summary>
+    private string? SignedInAs(ConnectionSettings settings)
+        => !settings.GraphFilled ? null
+            : settings.MicrosoftSignIn == MicrosoftSignIn.PowerShell ? Session(settings)?.PowerShell.SignedInAs : Token(settings).SignedInAs;
+
     public Core.Scripts.IScriptExecutor? Scripts(ConnectionSettings settings, string? adPassword)
     {
+        if (settings.WithoutApp)
+        {
+            // U42: a script signs in with Microsoft's modules; only the sign-in with Microsoft's client can pass its Graph token
+            var client = settings.GraphFilled && settings.MicrosoftSignIn == MicrosoftSignIn.MicrosoftClient ? Token(settings) : null;
+            return new Scripts.ScriptExecutor(client is null ? null : client.TokenAsync, null, () => SignedInAs(settings) ?? (settings.ManagementUpn.Length > 0 ? settings.ManagementUpn : null),
+                settings.AdServer, settings.AdUser, adPassword,
+                ownSignIn: new PowerShellSignIn(settings.TenantId, Core.Setup.PermissionParts.GraphScopes(settings.GraphParts), settings.ManagementUpn, settings.RememberSignIn));
+        }
+
         var token = settings.GraphFilled ? Token(settings) : null;
         return new Scripts.ScriptExecutor(
             token is null ? null : token.TokenAsync,
@@ -239,13 +341,17 @@ public sealed class ConnectionFactory : IConnectionFactory
 
     private MsalTokenSource Token(ConnectionSettings settings)
     {
-        var key = $"{settings.TenantId.Trim()}|{settings.ClientId.Trim()}|{settings.ManagementUpn.Trim()}|{settings.RememberSignIn}";
+        // U42: with the client of Microsoft Graph PowerShell the sign-in asks for the permissions itself
+        var microsoft = settings.MicrosoftSignIn == MicrosoftSignIn.MicrosoftClient;
+        var clientId = microsoft ? Core.Setup.AppManifest.GraphPowerShellClientId : settings.ClientId.Trim();
+        var scopes = microsoft ? Core.Setup.PermissionParts.GraphScopes(settings.GraphParts) : null;
+        var key = $"{settings.TenantId.Trim()}|{clientId}|{settings.ManagementUpn.Trim()}|{settings.RememberSignIn}|{(scopes is null ? string.Empty : string.Join(',', scopes))}";
         lock (_lock)
         {
             if (_token is null || _tokenKey != key)
             {
                 var cache = settings.RememberSignIn && settings.TokenCache is { } store && OperatingSystem.IsWindows() ? new Check.ProtectedTokenStore(store) : null;
-                _token = new MsalTokenSource(settings.TenantId, settings.ClientId, settings.ManagementUpn, _signIn, cache: cache, silentOnly: _withoutWindow);
+                _token = new MsalTokenSource(settings.TenantId, clientId, settings.ManagementUpn, _signIn, scopes, cache: cache, silentOnly: _withoutWindow);
                 _tokenKey = key;
             }
 

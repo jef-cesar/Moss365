@@ -2,6 +2,26 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.44.0
+
+Microsoft 365 without an app registration of your own (decided on 30 December 2026, U42 and U43;
+[docs/without-app-registration.md](docs/without-app-registration.md)). Not yet tested in a real tenant (issue 19).
+
+- **A choice per tenant**, on *Tenant inrichten* and *Verbindingen*: an own app registration (the default, and still our
+  advice), **through Microsoft's PowerShell**, or **with Microsoft's app for Graph PowerShell**. Every screen and every plan
+  works in all three. Choosing needs the profile Instellingen, is saved right away and is in the change log.
+- **Through Microsoft's PowerShell**: Microsoft's module signs in, in a window of Microsoft, and carries out the requests of
+  Moss365 in a process of its own; Moss365 never sees the access token. It needs the module
+  `Microsoft.Graph.Authentication` (2.34 or later), which *Controle van deze pc* checks and installs.
+- **With Microsoft's app**: the sign-in of Moss365 as before, as *Microsoft Graph Command Line Tools*.
+- **Exchange Online** then signs in with Microsoft's own module, in the browser: once while the app is open. Moss365
+  refuses a sign-in at another tenant. The scripts of the library sign in with Microsoft's modules too.
+- **No profiles** without an app registration: whoever can sign in may do in Moss365 what their own rights in Entra allow.
+  The screens say so. Reading without a window does not work through PowerShell.
+- **Who may use Microsoft's shared app**: Moss365 shows whether that app is open to everyone in the organisation and with
+  which permissions, and how to close it. The security check of the permissions of apps warns for it in every tenant.
+- **Fixed**: *Controle van deze pc* showed every PowerShell module as not installed when the interface was not in Dutch.
+
 ## 0.43.0
 
 The wizard for Google Workspace (decided on 28 November 2026, U41; [docs/google.md](docs/google.md)). Not yet tested

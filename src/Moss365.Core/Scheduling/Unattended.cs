@@ -113,7 +113,7 @@ public static class Unattended
     }
 
     /// <summary>What can be read without a window, and why not the rest.</summary>
-    public static UnattendedCheck Check(bool hasAd, bool adFilled, bool adNeedsPassword, bool hasMicrosoft365, bool graphFilled, bool staySignedIn, EncryptionMethod encryption)
+    public static UnattendedCheck Check(bool hasAd, bool adFilled, bool adNeedsPassword, bool hasMicrosoft365, bool graphFilled, bool staySignedIn, EncryptionMethod encryption, bool throughPowerShell = false)
     {
         var notes = new List<string>();
         if (encryption == EncryptionMethod.Password)
@@ -132,8 +132,13 @@ public static class Unattended
             notes.Add(Texts.T["unattended.note.ad-not-set"]);
         }
 
-        var m365 = hasMicrosoft365 && graphFilled && staySignedIn;
-        if (hasMicrosoft365 && graphFilled && !staySignedIn)
+        var m365 = hasMicrosoft365 && graphFilled && staySignedIn && !throughPowerShell;
+        if (hasMicrosoft365 && graphFilled && throughPowerShell)
+        {
+            // U42: Microsoft's module may show its sign-in window at any time
+            notes.Add(Texts.T["unattended.note.powershell"]);
+        }
+        else if (hasMicrosoft365 && graphFilled && !staySignedIn)
         {
             notes.Add(Texts.T["unattended.note.stay-signed-in"]);
         }

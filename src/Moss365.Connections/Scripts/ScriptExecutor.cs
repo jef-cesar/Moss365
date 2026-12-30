@@ -18,6 +18,7 @@ public sealed class ScriptExecutor : IScriptExecutor
     private readonly string? _adUser;
     private readonly string? _adPassword;
     private readonly Func<string, string> _powerShell;
+    private readonly Graph.PowerShellSignIn? _ownSignIn;
 
     public ScriptExecutor(
         Func<CancellationToken, Task<string>>? graphToken = null,
@@ -26,8 +27,10 @@ public sealed class ScriptExecutor : IScriptExecutor
         string? adServer = null,
         string? adUser = null,
         string? adPassword = null,
-        Func<string, string>? powerShell = null)
+        Func<string, string>? powerShell = null,
+        Graph.PowerShellSignIn? ownSignIn = null)
     {
+        _ownSignIn = ownSignIn;
         _graphToken = graphToken;
         _exchangeToken = exchangeToken;
         _upn = upn ?? (() => null);
@@ -55,10 +58,13 @@ public sealed class ScriptExecutor : IScriptExecutor
             }
         }
 
+        // Without an app registration (U42) a script signs in with Microsoft's own modules; for Graph, Windows needs a window
+        var ownGraph = _ownSignIn is not null && _graphToken is null && header.Connection.HasFlag(ScriptConnection.Graph);
+        var ownExchange = _ownSignIn is not null && header.Connection.HasFlag(ScriptConnection.Exchange);
         var info = new ProcessStartInfo(_powerShell(header.PowerShell))
         {
             UseShellExecute = false,
-            CreateNoWindow = true,
+            CreateNoWindow = !ownGraph,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -79,6 +85,25 @@ public sealed class ScriptExecutor : IScriptExecutor
         if (_upn() is { Length: > 0 } upn)
         {
             arguments.AddRange(new[] { "-Upn", upn });
+        }
+
+        if (ownExchange || ownGraph)
+        {
+            arguments.AddRange(new[] { "-TenantId", _ownSignIn!.TenantId.Trim() });
+        }
+
+        if (ownExchange)
+        {
+            arguments.Add("-EigenExchange");
+        }
+
+        if (ownGraph)
+        {
+            arguments.AddRange(new[] { "-EigenGraph", "-Rechten", string.Join(',', _ownSignIn!.Scopes) });
+            if (_ownSignIn.Keep)
+            {
+                arguments.Add("-Bewaren");
+            }
         }
 
         var adWithPassword = header.Connection.HasFlag(ScriptConnection.Ad) && _adUser is not null && !string.IsNullOrEmpty(_adPassword);

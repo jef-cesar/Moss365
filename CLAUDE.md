@@ -10,7 +10,7 @@ feature needs a server or a service of the makers.
 Plan: [docs/roadmap-1.0.md](docs/roadmap-1.0.md). Current state: R1 to R14 are done (0.37.0); R16 to R20 have their first
 version in 0.39.0 and are complete in 0.40.0 (only the test in a test tenant remains, issue 19); G0, the platform basis,
 has its first version for 0.41.0 (issue 46), and so have R21 (issue 44: every item; the logon name in AD stays a limitation,
-issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
+issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0 and Microsoft 365 without an app registration (U42) with 0.44.0; R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
 per tenant, several tenants, snapshots, the set-up wizard, maintenance, encryption, updates and the script library. The code targets .NET 10 (U22, in the CHANGELOG under 0.39.0: .NET 8 has no support since 10 November 2026; `bunit` stays 1.40 until a separate move to bUnit 2). Next, before 1.0 (decided 26 November 2026, U15): R16 security advice (explanation, solving as a plan, guided for high risk, exceptions, hardening score, compromised account), R17 devices and Intune (a destructive action: one device per plan, never a personal device; a device record is deleted only after 90 days disabled), R18 own data (sign-in and audit logs kept locally, reading without a window), R19 the overview (All tenants: only scores and counts, never stored together), R20 access reviews; then (27 November 2026, U27 and U28) G0 the platform basis (Google Workspace as a third system per tenant,
 platform labels, where the mail lives, linking persons, the source of truth), R21 edit every object (every field, one
 intuitive way of editing, plans with undo), R22 the mailbox as PST at offboarding, and G1 to G5 Google Workspace
@@ -55,6 +55,17 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   commands with checked arguments; the key comes back in `Secret` and `ManagementState.ExecuteGoogleSetupAsync` keeps
   it with `SaveGmailKey`), shown by `GoogleSetupPanel` on `inrichten` (which fits Microsoft 365 or Google); the
   consent screen, the OAuth client and the domain-wide delegation stay by hand and are checked afterwards.
+- Without an app registration (U42, U43, [docs/without-app-registration.md](docs/without-app-registration.md)):
+  `ConnectionSettings.MicrosoftSignIn` (`AppRegistration`, `PowerShell`, `MicrosoftClient`; `WithoutApp`), chosen with
+  `ManagementState.SetMicrosoftSignIn` on `MicrosoftSignInPanel`. Only the transport under `GraphClient` differs:
+  `PowerShellGraphHandler` -> `PowerShellSession` (`Connections/Graph`) -> one process with the embedded `Graph.ps1`
+  (`Connect-MgGraph`, `Invoke-MgGraphRequest`; only Microsoft Graph, five methods; Moss365 never gets the token), so a new
+  Graph call works in every mode by itself. `MicrosoftClient` is MSAL with `AppManifest.GraphPowerShellClientId` and
+  `PermissionParts.GraphScopes`. Exchange and the scripts then sign in with Microsoft's modules (no token from Moss365): `ExchangeSession` keeps one
+  process open (`Exchange.ps1 -Sessie`), and a sign-in at another tenant is refused (`Test-ExoTenant`, `Assert-MossTenant`). Always
+  use `ManagementState.RolesMode` (Off without an app), never `Config.RolesModeEffective`, to decide on rights. The shared app
+  of Microsoft: `IGraphConnection.ReadSharedAppAsync` (`SharedApp`), also in the check `app-rechten`. In PowerShell mode
+  nothing of Entra is read without a window.
 - Maintenance (`Storage/Maintenance.cs`): retention in `OrganisationConfig.Retention`; cleaning up is always preview,
   confirmation, archive (change log, access log), then remove. `RemoveSnapshots` keeps every remaining date exact
   (a test compares all of them).

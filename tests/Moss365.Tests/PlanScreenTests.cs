@@ -870,6 +870,8 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
                         new Core.Devices.SiteUsage("https://contoso.sharepoint.com/sites/cultuur", "bo@test.be", 5L << 20, 30, DateTimeOffset.Now.AddDays(-1)) },
                 "externalUserAndGuestSharing", null));
 
+        public Task<Core.Security.SharedApp?> ReadSharedAppAsync(CancellationToken cancel) => Task.FromResult(f.Shared);
+
         public Task<Core.Security.AppsReading?> ReadAppsAsync(CancellationToken cancel)
         {
             f.Read("apps");

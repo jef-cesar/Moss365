@@ -862,7 +862,31 @@ public sealed class GraphConnection : IGraphConnection, IExecutor
             }
         }
 
-        return new Core.Security.AppsReading(credentials, permissions);
+        return new Core.Security.AppsReading(credentials, permissions, await ReadSharedAppAsync(cancel));
+    }
+
+    public async Task<Core.Security.SharedApp?> ReadSharedAppAsync(CancellationToken cancel)
+    {
+        JsonElement sp;
+        try
+        {
+            sp = await _client.GetAsync($"/servicePrincipals(appId='{Core.Setup.AppManifest.GraphPowerShellClientId}')?$select=id,accountEnabled,appRoleAssignmentRequired", cancel);
+        }
+        catch (GraphError ex) when (ex.Status == HttpStatusCode.NotFound)
+        {
+            return new Core.Security.SharedApp(false, false, false, 0, Array.Empty<string>());
+        }
+
+        static bool Yes(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        var id = S(sp, "id");
+        var assigned = (await _client.GetAllAsync($"/servicePrincipals/{id}/appRoleAssignedTo?$top=999", cancel)).Count;
+        var scopes = (await _client.GetAllAsync($"/oauth2PermissionGrants?$filter=clientId eq '{id}'", cancel))
+            .Where(x => S(x, "consentType") == "AllPrincipals")
+            .SelectMany(x => S(x, "scope").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            // What every sign-in has; says nothing about what the app may do
+            .Where(x => x is not ("openid" or "profile" or "offline_access" or "email" or "User.Read"))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        return new Core.Security.SharedApp(true, Yes(sp, "accountEnabled"), Yes(sp, "appRoleAssignmentRequired"), assigned, scopes);
     }
 
     public async Task<Core.Security.SecureScoreReading?> ReadSecureScoreAsync(CancellationToken cancel)

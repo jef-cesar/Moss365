@@ -367,6 +367,8 @@ public sealed partial class ManagementState
             TenantId = HasMicrosoft365 ? Settings.TenantId : string.Empty,
             ClientId = HasMicrosoft365 ? Settings.ClientId : string.Empty,
             ManagementUpn = HasMicrosoft365 ? Settings.ManagementUpn : string.Empty,
+            MicrosoftSignIn = HasMicrosoft365 ? Settings.MicrosoftSignIn : MicrosoftSignIn.AppRegistration,
+            GraphParts = HasMicrosoft365 ? Config.PermissionParts.ToList() : Array.Empty<string>(),
             NetlogonPath = HasAd ? Settings.NetlogonPath : string.Empty,
             RememberSignIn = Settings.RememberSignIn,
             TokenCache = Settings.TokenCache,
@@ -396,7 +398,14 @@ public sealed partial class ManagementState
 
     /// <summary>The profiles of whoever is signed in (app roles from Entra), or the transition rule while there are
     /// none.</summary>
-    public Role Roles => PermissionTable.Determine(Graph()?.AppRoles, Config.RolesModeEffective);
+    public Role Roles => PermissionTable.Determine(Graph()?.AppRoles, RolesMode);
+
+    /// <summary>How the profiles count in this tenant: as chosen, but without an app registration there are none (U43: the
+    /// sign-in then carries no app roles, and Entra decides what someone may do).</summary>
+    public RolesMode RolesMode => WithoutApp ? RolesMode.Off : Config.RolesModeEffective;
+
+    /// <summary>This tenant signs in to Microsoft 365 without an app registration of its own (U42).</summary>
+    public bool WithoutApp => HasMicrosoft365 && Settings.WithoutApp;
 
     public bool Can(Permission permission)
         => PermissionTable.Can(Roles, permission) && !(IsHistoric && permission is Permission.Helpdesk or Permission.GroupMembers or Permission.InviteGuests
@@ -404,7 +413,7 @@ public sealed partial class ManagementState
 
     /// <summary>No roles in the sign-in: text for the bottom of the menu (transition or read only), otherwise
     /// null.</summary>
-    public string? ProfileMessage => Config.RolesModeEffective switch
+    public string? ProfileMessage => RolesMode switch
     {
         RolesMode.Off => null,
         _ when Graph()?.AppRoles is { Count: > 0 } r && PermissionTable.FromClaims(r) != Role.No => null,
@@ -607,10 +616,12 @@ public sealed partial class ManagementState
             return null;
         }
 
-        var key = $"{EffectiveSettings.TenantId}|{EffectiveSettings.ClientId}|{EffectiveSettings.ManagementUpn}";
+        // Without an app registration the parts that are on decide what the sign-in asks for (U42)
+        var settings = EffectiveSettings;
+        var key = $"{settings.TenantId}|{settings.ClientId}|{settings.ManagementUpn}|{settings.MicrosoftSignIn}|{(settings.WithoutApp ? string.Join(',', settings.GraphParts) : string.Empty)}";
         if (_graph is null || _graphKey != key)
         {
-            _graph = _factory.Graph(EffectiveSettings);
+            _graph = _factory.Graph(settings);
             _graphKey = key;
         }
 
@@ -734,7 +745,7 @@ public sealed partial class ManagementState
         }
 
         // Sign in first, so that the profile is known; after that the engine checks every change against that profile
-        if (Config.RolesModeEffective == RolesMode.Required && Graph() is { AppRoles: null } g)
+        if (RolesMode == RolesMode.Required && Graph() is { AppRoles: null } g)
         {
             try
             {

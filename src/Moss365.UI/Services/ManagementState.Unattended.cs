@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Moss365.Core.Changes;
 using Moss365.Core.Localization;
 using Moss365.Core.Scheduling;
 using Moss365.Core.Storage;
@@ -32,7 +33,7 @@ public sealed partial class ManagementState
         => Database.SaveDocument(Unattended.SettingsDocument, JsonSerializer.Serialize(settings with { Hour = Math.Clamp(settings.Hour, 0, 23) }, UnattendedJson));
 
     public UnattendedCheck CheckUnattended(EncryptionMethod encryption)
-        => Unattended.Check(HasAd, EffectiveSettings.AdFilled, AdNeedsPassword, HasMicrosoft365, EffectiveSettings.GraphFilled, EffectiveSettings.RememberSignIn, encryption);
+        => Unattended.Check(HasAd, EffectiveSettings.AdFilled, AdNeedsPassword, HasMicrosoft365, EffectiveSettings.GraphFilled, EffectiveSettings.RememberSignIn, encryption, EffectiveSettings.MicrosoftSignIn == MicrosoftSignIn.PowerShell);
 
     /// <summary>
     /// Reads AD and Entra as "AD en Entra live laden" does, waits until it is done (at most <see cref="Unattended.Limit"/>)

@@ -1,0 +1,68 @@
+@* U42: how this tenant signs in to Microsoft 365, and without an app registration: signing in, the parts, and who may use
+   Microsoft's shared app *@
+@inherits RefreshingPage
+
+<fieldset class="kb-kaart" id="microsoft-aanmelden">
+    <legend>@T["microsoft-signin.title"]</legend>
+    <p class="kb-zacht">@T["microsoft-signin.help"]</p>
+    <div class="kb-keuzes">
+        @foreach (var mode in Enum.GetValues<MicrosoftSignIn>())
+        {
+            <label class="kb-keuze @(State.Settings.MicrosoftSignIn == mode ? "kb-actief" : null)">
+                <input type="radio" name="microsoft-aanmelden" checked="@(State.Settings.MicrosoftSignIn == mode)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric || State.TaskBusy)"
+                       @onchange="() => Choose(mode)" aria-label="@T[$"microsoft-signin.{mode}"]" />
+                <strong>@T[$"microsoft-signin.{mode}"]</strong>
+                <span class="kb-zacht">@T[$"microsoft-signin.{mode}.help"]</span>
+            </label>
+        }
+    </div>
+    @if (State.WithoutApp)
+    {
+        <div class="kb-melding">@T["microsoft-signin.no-profiles"]</div>
+        <p class="kb-zacht">@T["microsoft-signin.exchange"]</p>
+        <div class="kb-filters">
+            <button class="kb-knop kb-primair" disabled="@(busy || !State.CanConnect || !State.Settings.GraphFilled)" @onclick="SignIn">@T["microsoft-signin.sign-in"]</button>
+            <button class="kb-knop" disabled="@(busy || !State.CanConnect || !State.Settings.GraphFilled)" @onclick="Check">@T["microsoft-signin.check"]</button>
+            @if (State.MicrosoftSignedInAs is { Length: > 0 } who) { <span class="kb-ok">@T.Format("microsoft-signin.signed-in", who)</span> }
+        </div>
+        @if (error is not null) { <div class="kb-melding kb-fout">@error</div> }
+        @if (State.SharedApp is { } app)
+        {
+            <div class="kb-melding @(app.OpenToEveryone ? "kb-waarschuwing" : null)" id="gedeelde-app">
+                @app.Explanation
+                @if (app.OpenToEveryone) { <p>@T["shared-app.fix"]</p> }
+            </div>
+        }
+        <PermissionPartsChoice />
+    }
+</fieldset>
+
+@code {
+    private bool busy;
+    private string? error;
+
+    private void Choose(MicrosoftSignIn mode)
+    {
+        error = null;
+        State.SetMicrosoftSignIn(mode);
+    }
+
+    private Task SignIn() => Run(() => State.SignInMicrosoftAsync());
+
+    private Task Check() => Run(() => State.CheckSharedAppAsync());
+
+    private async Task Run(Func<Task<string?>> action)
+    {
+        busy = true;
+        error = null;
+        State.SaveSettings();
+        try
+        {
+            error = await action();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

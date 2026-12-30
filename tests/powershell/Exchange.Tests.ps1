@@ -449,6 +449,31 @@ Describe 'Exchange.ps1' {
     }
 }
 
+Describe 'Test-ExoTenant (the module signed in by itself)' {
+    BeforeAll {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Script, [ref]$null, [ref]$null)
+        $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-ExoTenant' }, $true)
+        . ([scriptblock]::Create($f.Extent.Text))
+        function Get-AcceptedDomain { param($ErrorAction) [pscustomobject]@{ DomainName = 'contoso.com' }, [pscustomobject]@{ DomainName = 'contoso.onmicrosoft.com' } }
+        $script:Hier = '11111111-2222-3333-4444-555555555555'
+    }
+
+    It 'accepts the tenant of Moss365, by id or by domain' {
+        Test-ExoTenant -TenantId $Hier -Verbindingen @([pscustomobject]@{ TenantID = $Hier }) | Should -BeNullOrEmpty
+        Test-ExoTenant -TenantId 'Contoso.com' -Verbindingen @() | Should -BeNullOrEmpty
+    }
+
+    It 'refuses another tenant, or one it does not know' {
+        Test-ExoTenant -TenantId $Hier -Verbindingen @([pscustomobject]@{ TenantID = '99999999-2222-3333-4444-555555555555' }) | Should -Match 'another tenant'
+        Test-ExoTenant -TenantId $Hier -Verbindingen @() | Should -Match 'does not say'
+        Test-ExoTenant -TenantId 'fabrikam.com' -Verbindingen @() | Should -Match 'another tenant'
+    }
+
+    It 'asks nothing when Moss365 gave no tenant (as before)' {
+        Test-ExoTenant -TenantId '' -Verbindingen @() | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Register-App.ps1' {
     BeforeAll {
         . (Join-Path $PSScriptRoot '..\..\tools\Register-App.ps1')

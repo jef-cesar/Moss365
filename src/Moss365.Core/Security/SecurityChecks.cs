@@ -55,7 +55,28 @@ public sealed record AppCredential(string App, string AppId, string Kind, DateTi
 
 public sealed record AppPermission(string App, string AppId, string Permission, string Type, string ConsentType, string? Principal);
 
-public sealed record AppsReading(IReadOnlyList<AppCredential> Credentials, IReadOnlyList<AppPermission> Permissions);
+public sealed record AppsReading(IReadOnlyList<AppCredential> Credentials, IReadOnlyList<AppPermission> Permissions, SharedApp? Shared = null);
+
+/// <summary>
+/// "Microsoft Graph Command Line Tools", the app of Microsoft Graph PowerShell that every tenant can use (U42). What an
+/// administrator allows it counts for everyone who may use the app (within their own rights), so it should only be open
+/// to assigned administrators.
+/// </summary>
+/// <param name="Present">It was used in this tenant before (it has a service principal).</param>
+/// <param name="Assigned">How many people and groups are assigned to it.</param>
+/// <param name="Scopes">The permissions an administrator allowed for the whole organisation.</param>
+public sealed record SharedApp(bool Present, bool Enabled, bool AssignmentRequired, int Assigned, IReadOnlyList<string> Scopes)
+{
+    public const string Name = "Microsoft Graph Command Line Tools";
+
+    public bool OpenToEveryone => Present && Enabled && !AssignmentRequired;
+
+    public string Explanation => !Present ? Texts.T.Format("shared-app.absent", Name)
+        : !Enabled ? Texts.T.Format("shared-app.disabled", Name)
+        : AssignmentRequired ? Texts.T.Format("shared-app.closed", Name, Assigned)
+        : Scopes.Count == 0 ? Texts.T.Format("shared-app.open-no-permissions", Name)
+        : Texts.T.Format("shared-app.open", Name, Scopes.Count, string.Join(", ", Scopes.OrderByDescending(s => s.Contains("Write", StringComparison.OrdinalIgnoreCase)).Take(8)));
+}
 
 public sealed record AdSecurityReading(
     IReadOnlyList<string> SpnUsers,
@@ -200,6 +221,12 @@ public static class SecurityChecks
             var broad = g.Any(p => BroadPermissions.Contains(p.Permission, StringComparer.OrdinalIgnoreCase));
             rows.Add(new CheckRow(g.Key, Texts.T.Format("code.security-checks.consent-of-users", g.Select(p => p.Principal).Distinct().Count(), string.Join(", ", g.Select(p => p.Permission).Distinct().Take(6))),
                 broad ? CheckStatus.Problem : CheckStatus.Attention));
+        }
+
+        // The shared app of Microsoft Graph PowerShell: open to everyone, with permissions for the whole organisation
+        if (r.Shared is { OpenToEveryone: true, Scopes.Count: > 0 } shared)
+        {
+            rows.Add(new CheckRow(SharedApp.Name, $"{shared.Explanation} {Texts.T["shared-app.fix"]}", CheckStatus.Attention));
         }
 
         return new SecurityCheck("app-rechten", title, Worst(rows),

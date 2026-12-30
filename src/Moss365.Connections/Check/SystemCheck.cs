@@ -13,6 +13,11 @@ public sealed class SystemCheck : ISystemCheck
     /// <summary>From this version on Connect-ExchangeOnline can use the token of the app (-AccessToken).</summary>
     public static readonly Version MinimumExchange = new(3, 1);
 
+    /// <summary>The module that signs in for a tenant without an app registration (U42). From this version on, Windows
+    /// signs in through WAM as it does now.</summary>
+    public const string GraphModule = "Microsoft.Graph.Authentication";
+    public static readonly Version MinimumGraph = new(2, 34);
+
     private readonly Func<string, IPowerShellStarter> _starter;
     private readonly Func<IReadOnlyList<(string Name, string FilePath)>> _powerShells;
     private readonly Func<string, int, CancellationToken, Task<bool>> _reachable;
@@ -60,7 +65,7 @@ public sealed class SystemCheck : ISystemCheck
             {
                 var (version, modules, _) = await RunScriptAsync(path, null, cancel);
                 rules.Add(new(name, Texts.T["update-panel.version"], CheckStatus.Good, version, i == 0 ? Texts.T["code.system-check.the-app-uses-this-powershell"] : Texts.T["code.system-check.for-the-scripts-if-you"]));
-                rules.AddRange(Assess(name, path, appUsedThis: i == 0, modules));
+                rules.AddRange(Assess(name, path, appUsedThis: i == 0, modules, settings.GraphFilled && settings.MicrosoftSignIn == MicrosoftSignIn.PowerShell));
             }
             catch (Exception ex)
             {
@@ -100,7 +105,9 @@ public sealed class SystemCheck : ISystemCheck
                 ok ? Texts.T.Format("code.system-check.needed-for", what) : Texts.T.Format("code.system-check.needed-for-check-the-internet", what)));
         }
 
-        rules.Add(settings.GraphFilled
+        rules.Add(settings.GraphFilled && settings.WithoutApp
+            ? new(Texts.T["compare.settings"], Texts.T["microsoft-signin.title"], CheckStatus.Good, Texts.T[$"microsoft-signin.{settings.MicrosoftSignIn}"], Texts.T["microsoft-signin.no-profiles"])
+            : settings.GraphFilled
             ? new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Good, Texts.T["code.system-check.tenant-id-and-client-id"], Texts.T["code.system-check.after-a-new-version-check"])
             : new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.set-up-the-tenant-settings"]));
         return rules;
@@ -124,7 +131,7 @@ public sealed class SystemCheck : ISystemCheck
 
     /// <summary>Which modules are fine, too old or missing; with a solution and (where possible)
     /// installation.</summary>
-    internal static IEnumerable<CheckRule> Assess(string name, string path, bool appUsedThis, IReadOnlyList<ModuleVersion> modules)
+    internal static IEnumerable<CheckRule> Assess(string name, string path, bool appUsedThis, IReadOnlyList<ModuleVersion> modules, bool graphThroughPowerShell = false)
     {
         Version? V(string m) => Version.TryParse(modules.FirstOrDefault(x => x.Name == m)?.Version, out var v) ? v : null;
 
@@ -149,6 +156,17 @@ public sealed class SystemCheck : ISystemCheck
         foreach (var g in new[] { "Microsoft.Graph.Authentication", "Microsoft.Graph.Applications", "Microsoft.Graph.Users", "Microsoft.Graph.Identity.SignIns" })
         {
             var v = V(g);
+            if (graphThroughPowerShell && appUsedThis && g == GraphModule)
+            {
+                // U42: without an app registration everything of Entra goes through this module
+                yield return v is null
+                    ? new(name, g, CheckStatus.Error, Texts.T["code.system-check.not-installed"], Texts.T["graph-powershell.module-needed"], $"Install-Module {g} -Scope CurrentUser", g, path)
+                    : v < MinimumGraph
+                        ? new(name, g, CheckStatus.Error, v.ToString(), Texts.T.Format("graph-powershell.module-too-old", MinimumGraph), $"Install-Module {g} -Scope CurrentUser -Force", g, path)
+                        : new(name, g, CheckStatus.Good, v.ToString(), Texts.T["graph-powershell.module-good"]);
+                continue;
+            }
+
             yield return v is null
                 ? new(name, g, CheckStatus.Warning, Texts.T["code.system-check.not-installed"], Texts.T["code.system-check.needed-for-register-app-ps1"],
                     $"Install-Module {g} -Scope CurrentUser", g, path)
@@ -193,9 +211,9 @@ public sealed class SystemCheck : ISystemCheck
             var root = doc.RootElement;
             string S(JsonElement e, string n) => e.TryGetProperty(n, out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? string.Empty : string.Empty;
             var modules = root.TryGetProperty("Modules", out var m) && m.ValueKind == JsonValueKind.Array
-                ? m.EnumerateArray().Select(x => new ModuleVersion(S(x, "Naam"), S(x, Texts.T["update-panel.version"]))).ToList()
+                ? m.EnumerateArray().Select(x => new ModuleVersion(S(x, "Naam"), S(x, "Versie"))).ToList()
                 : new List<ModuleVersion>();
-            var installation = S(root, Texts.T["code.system-check.installation"]);
+            var installation = S(root, "Installatie");
             return ($"{S(root, "PowerShell")} ({S(root, "Editie")})", modules, installation.Length > 0 ? installation : null);
         }
         finally
