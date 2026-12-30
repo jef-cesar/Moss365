@@ -639,7 +639,7 @@ Further:
 ## 12. Decisions
 
 U1 to U12 were decided on 5 November 2026 (U1 to U3 directly, the rest interactively the same day); U13 on 23 November 2026;
-U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U28 to U36 interactively); U37 to U40 interactively on 28 November 2026.
+U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U28 to U36 interactively); U37 to U41 interactively on 28 November 2026; U42 to U44 interactively on 30 December 2026.
 
 | # | Decision | Outcome |
 | --- | --- | --- |
@@ -684,6 +684,9 @@ U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U2
 | U39 | **What stays after the export** | **Nothing**: once the PST is written and checked, every temporary part is removed; nothing of the mailbox stays in the tenant database |
 | U40 | **Google scopes that can also write** (28 November 2026) | **A part per tenant, off by default** (as U25): licences, group settings and the alerts have only a scope that can also write; it is asked only when its part is on, although Moss365 only reads with it in G1 |
 | U41 | **A wizard for Google, as for Microsoft 365** (28 November 2026) | **gcloud on this PC, on the page Inrichten**: the Google Cloud CLI signs in with its own client (as Graph PowerShell for Microsoft 365) and creates what Google allows by command, as a plan: the project, its APIs, the service account of the part Gmail settings and its key (kept encrypted, never on disk). The consent screen, the OAuth client and the domain-wide delegation have no command at Google: explained step by step and checked afterwards (sign-in, admin role, every API, the delegation) |
+| U42 | **Microsoft 365 without an app registration** (30 December 2026) | **Both ways, chosen per tenant**, next to the own app registration (the default): **real PowerShell** (Moss365 runs the modules of Microsoft, Microsoft Graph PowerShell and Exchange Online PowerShell, in a process of its own; the administrator signs in to Microsoft's own tool), or **the client of Microsoft Graph PowerShell** in the sign-in of Moss365 itself. The permissions then belong to that shared app of Microsoft: Moss365 checks that it is open to assigned administrators only and warns otherwise. Google keeps its own OAuth client (U35), AD needs none |
+| U43 | **Profiles without an app registration** (30 December 2026) | **None in that mode**: the sign-in carries no app roles, so everyone who can sign in may do in Moss365 what their own rights in Entra allow. Not chosen: the profiles from groups in Entra |
+| U44 | **The versions after 0.42.0** (30 December 2026) | One version per step, **published on the stable channel as soon as every check is green** (the maintainer's go-ahead for 0.43.0 to 0.48.0): 0.43.0 the wizard for Google (U41), 0.44.0 without an app registration (U42), 0.45.0 R22, 0.46.0 G3, 0.47.0 G4, 0.48.0 G5. Then the review of the translations by native speakers and 1.0 |
 
 ## 13. The steps to 1.0
 

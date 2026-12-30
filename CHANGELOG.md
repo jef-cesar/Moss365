@@ -18,6 +18,8 @@ with a real Workspace domain (issue 19).
   whether it worked: the sign-in, the admin role, every API and the delegation.
 - Every step of the plan is in the change log and needs the profile Instellingen; gcloud only gets fixed commands with
   checked values. `tools/Register-GoogleApp.ps1` stays for whoever prefers the script.
+- **Security**: the .NET packages are updated to 10.0.16, which closes a known vulnerability of high severity in
+  `Microsoft.Extensions.Validation` 10.0.15 (GHSA-rqwp-67g9-2w53).
 
 ## 0.42.0
 
