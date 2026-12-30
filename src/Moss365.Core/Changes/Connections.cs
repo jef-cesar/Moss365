@@ -376,6 +376,16 @@ public interface IGoogleConnection
     /// <summary>The Gmail settings of a user through the service account (G2, part "Gmail settings"); null without the
     /// part or its key.</summary>
     Task<Core.Google.GmailSettings?> ReadGmailAsync(string user, CancellationToken cancel) => Task.FromResult<Core.Google.GmailSettings?>(null);
+
+    /// <summary>The groups a user is a direct member of, with the role there (G3), read when an offboarding or a new
+    /// user asks; null when this connection cannot read them.</summary>
+    Task<IReadOnlyList<Core.Google.GoogleMembership>?> ReadGroupsOfAsync(string user, CancellationToken cancel) => Task.FromResult<IReadOnlyList<Core.Google.GoogleMembership>?>(null);
+
+    /// <summary>How far a transfer or an export is (G3); null when this connection cannot read it.</summary>
+    Task<Core.Google.GoogleJobStatus?> ReadJobAsync(Core.Google.GoogleJob job, CancellationToken cancel) => Task.FromResult<Core.Google.GoogleJobStatus?>(null);
+
+    /// <summary>Writes one file of an export of Vault to a stream (G3).</summary>
+    Task DownloadExportAsync(Core.Google.GoogleExportFile file, Stream to, CancellationToken cancel) => throw new NotSupportedException(Texts.T["google.not-available"]);
 }
 
 /// <summary>The logs of Google Workspace (G1): logins as sign-ins (a failure has error code 1, a suspicious login risk

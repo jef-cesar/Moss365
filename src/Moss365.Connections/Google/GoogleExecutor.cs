@@ -74,6 +74,7 @@ public sealed partial class GoogleConnection
                 }
 
                 var made = await SendAsync(HttpMethod.Post, $"{Directory}/users", body, cancel);
+                _justMade.Add(w.Target);
                 return ChangeResult.Ok(w, S(made, "id"));
             }
 
@@ -114,8 +115,8 @@ public sealed partial class GoogleConnection
                     HttpStatusCode.NotFound, "google.alias.already-gone", cancel);
 
             case ChangeAction.GoogleAddGroupMember:
-                return await AlreadyAsync(w, () => SendAsync(HttpMethod.Post, $"{Directory}/groups/{Key(w.P("groep"))}/members",
-                    new JsonObject { ["email"] = w.Target, ["role"] = w.P("rol") is { Length: > 0 } role ? role : "MEMBER" }, cancel), HttpStatusCode.Conflict, "result.already-member", cancel);
+                return await KnownAsync(w, w.Target, () => AlreadyAsync(w, () => SendAsync(HttpMethod.Post, $"{Directory}/groups/{Key(w.P("groep"))}/members",
+                    new JsonObject { ["email"] = w.Target, ["role"] = w.P("rol") is { Length: > 0 } role ? role : "MEMBER" }, cancel), HttpStatusCode.Conflict, "result.already-member", cancel), cancel);
 
             case ChangeAction.GoogleRemoveGroupMember:
                 return await AlreadyAsync(w, () => SendAsync(HttpMethod.Delete, $"{Directory}/groups/{Key(w.P("groep"))}/members/{Key(w.Target)}", null, cancel),
@@ -146,12 +147,25 @@ public sealed partial class GoogleConnection
             }
 
             case ChangeAction.GoogleAssignLicence:
-                return await AlreadyAsync(w, () => SendAsync(HttpMethod.Post, $"{Licensing}/product/{Key(w.P("productId"))}/sku/{Key(w.P("skuId"))}/user",
-                    new JsonObject { ["userId"] = w.Target }, cancel), HttpStatusCode.Conflict, "google.licence.already", cancel);
+                return await KnownAsync(w, w.Target, () => AlreadyAsync(w, () => SendAsync(HttpMethod.Post, $"{Licensing}/product/{Key(w.P("productId"))}/sku/{Key(w.P("skuId"))}/user",
+                    new JsonObject { ["userId"] = w.Target }, cancel), HttpStatusCode.Conflict, "google.licence.already", cancel), cancel);
 
             case ChangeAction.GoogleRemoveLicence:
                 return await AlreadyAsync(w, () => SendAsync(HttpMethod.Delete, $"{Licensing}/product/{Key(w.P("productId"))}/sku/{Key(w.P("skuId"))}/user/{Key(w.Target)}", null, cancel),
                     HttpStatusCode.NotFound, "google.licence.already-gone", cancel);
+
+            case ChangeAction.GoogleClearRecovery:
+                await SendAsync(HttpMethod.Patch, user, new JsonObject { ["recoveryEmail"] = string.Empty, ["recoveryPhone"] = string.Empty }, cancel);
+                return ChangeResult.Ok(w);
+
+            case ChangeAction.GoogleTransferData:
+                return await TransferAsync(w, cancel);
+
+            case ChangeAction.GoogleExportMailbox:
+                return await ExportAsync(w, cancel);
+
+            case ChangeAction.GoogleRemoveExport:
+                return await RemoveExportAsync(w, cancel);
 
             default:
                 if (w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal))

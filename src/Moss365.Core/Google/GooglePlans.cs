@@ -105,7 +105,7 @@ public static class GooglePlans
     }
 
     public static GoogleNewUserProposal NewUser(InventoryData data, OrganisationConfig config, GoogleNewUserRequest request,
-        IReadOnlyList<string> domains, GoogleSource source, string? password = null)
+        IReadOnlyList<string> domains, GoogleSource source, string? password = null, string? local = null, Guid? after = null)
     {
         var errors = new List<string>();
         var warnings = new List<string>();
@@ -143,7 +143,8 @@ public static class GooglePlans
             warnings.Add(Texts.T.Format("google.new.follows", Platforms.Name(from)));
         }
 
-        var local = NamingSettings.Local(given, family, config.Naming.LocalPart);
+        // With the account of another platform in the same plan (G3) the name before the @ is the same
+        local ??= NamingSettings.Local(given, family, config.Naming.LocalPart);
         var email = string.Empty;
         if (local.Length > 0 && domain.Length > 0)
         {
@@ -186,6 +187,7 @@ public static class GooglePlans
             Description = Texts.T.Format("google.plan.create-user", email, ou),
             NewValue = string.Join("; ", parameters.Select(p => $"{FieldName(p.Key)}: {p.Value}")),
             Secret = password,
+            DependentOf = after,
         };
         return new GoogleNewUserProposal(email, password, errors, warnings, new[] { change });
     }

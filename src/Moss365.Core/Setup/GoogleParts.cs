@@ -4,7 +4,7 @@ namespace Moss365.Core.Setup;
 
 /// <summary>A part of Google Workspace (U40): the only scope of its API can also write, so it is asked only for a
 /// tenant that turns the part on, although Moss365 only reads with it in G1.</summary>
-public sealed record GooglePart(string Key, IReadOnlyList<string> Scopes, string Api)
+public sealed record GooglePart(string Key, IReadOnlyList<string> Scopes, params string[] Apis)
 {
     public string Name => Texts.T[$"setup.part.{Key}"];
 
@@ -22,6 +22,13 @@ public static class GoogleParts
     /// only allows them through a service account with domain-wide delegation; its key is kept encrypted in the tenant
     /// database.</summary>
     public const string GmailSettings = "gmail-settings";
+
+    /// <summary>Drive and Calendar of a leaver to a successor (G3, Data Transfer API).</summary>
+    public const string DataTransfer = "google-data-transfer";
+
+    /// <summary>The mailbox of a leaver as PST through Google Vault (G3): needs a Vault licence. The scope of Vault can
+    /// reach the mail of everyone, so it is asked only with this part on.</summary>
+    public const string Vault = "google-vault";
 
     private const string Auth = "https://www.googleapis.com/auth/";
 
@@ -52,6 +59,9 @@ public static class GoogleParts
         new(Alerts, new[] { Auth + "apps.alerts" }, "alertcenter.googleapis.com"),
         // The scopes of this part go to the service account, never to the sign-in of the administrator
         new(GmailSettings, Array.Empty<string>(), "gmail.googleapis.com"),
+        new(DataTransfer, new[] { Auth + "admin.datatransfer" }, "admin.googleapis.com"),
+        // Vault makes the export, Cloud Storage only gives its files
+        new(Vault, new[] { Auth + "ediscovery", Auth + "devstorage.read_only" }, "vault.googleapis.com", "storage-api.googleapis.com"),
     };
 
     /// <summary>The engine refuses a change of a Google part that is off (as U25), also when a plan was made by hand.</summary>
@@ -61,6 +71,8 @@ public static class GoogleParts
         {
             Changes.ChangeAction.GoogleAssignLicence or Changes.ChangeAction.GoogleRemoveLicence => Licences,
             Changes.ChangeAction.GoogleUpdateGroupSettings => GroupSettings,
+            Changes.ChangeAction.GoogleTransferData => DataTransfer,
+            Changes.ChangeAction.GoogleExportMailbox or Changes.ChangeAction.GoogleRemoveExport => Vault,
             _ when w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal) => GmailSettings,
             _ => null,
         };
@@ -68,7 +80,7 @@ public static class GoogleParts
     }
 
     /// <summary>The APIs the project needs (the script turns them all on; a part only uses its own when it is on).</summary>
-    public static IReadOnlyList<string> Apis { get; } = new[] { "admin.googleapis.com" }.Concat(All.Select(p => p.Api)).ToList();
+    public static IReadOnlyList<string> Apis { get; } = new[] { "admin.googleapis.com" }.Concat(All.SelectMany(p => p.Apis)).Distinct().ToList();
 
     public static bool IsOn(IEnumerable<string>? on, string part) => PermissionParts.IsOn(on, part);
 

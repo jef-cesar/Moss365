@@ -2,6 +2,9 @@
 @page "/uitstroom/{Key}"
 @inject ManagementState State
 @inject NavigationManager Nav
+@using Moss365.Core.Google
+@using Moss365.Core.Mail
+@* A leaver over all their platforms in one plan (G3): the same choices for AD, Microsoft 365 and Google Workspace. *@
 
 <h1>@T["menu.uitstroom"]</h1>
 
@@ -13,7 +16,7 @@
     else
     {
         <text>@T["offboarding.the-account-is-disabled-sign"]</text>
-    } @T["offboarding.privileged-always"]
+    }@(" ")@T["offboarding.privileged-always"]
 </p>
 
 <PersonPicker Label="@T["word.user"]" Selected="person" SelectedChanged="Choose" />
@@ -26,7 +29,7 @@
     }
 
     <section class="kb-kaart">
-        <h2>@T["variables-editor.options"]</h2>
+        <h2>@T["variables-editor.options"] @foreach (var p in PlatformsOf(person)) { <PlatformLabel Platform="p" /> }</h2>
         <div class="kb-raster">
             <label>@T["offboarding.leaving-date"] <input class="kb-invoer" type="date" @bind="options.Date" @bind:after="Clear" /></label>
         </div>
@@ -40,11 +43,57 @@
             <label><input type="checkbox" @bind="options.RevokeSessions" @bind:after="Clear" /> @T["offboarding.revoke-sign-in-sessions"]</label>
             @if (State.HasAd) { <label><input type="checkbox" @bind="options.AdRemoveGroups" @bind:after="Clear" /> @T["offboarding.remove-from-all-ad-groups"]</label> }
             <label><input type="checkbox" @bind="options.RemoveCloudGroups" @bind:after="Clear" /> @T["offboarding.remove-from-all-cloud-groups"]</label>
-            <label><input type="checkbox" @bind="options.ToSharedMailbox" @bind:after="Clear" /> @T["offboarding.convert-mailbox-to-a-shared"]</label>
+            @if (person.Entra is not null) { <label><input type="checkbox" @bind="options.ToSharedMailbox" @bind:after="Clear" /> @T["offboarding.convert-mailbox-to-a-shared"]</label> }
             <label><input type="checkbox" @bind="options.RemoveLicences" @bind:after="Clear" /> @T["offboarding.remove-licences"]</label>
         </div>
+        <h3>@T["offboarding.mail-and-data"] @if (MailPlatform is { } where) { <PlatformLabel Platform="where" /> }</h3>
+        <div id="opvolger">
+            <PersonPicker Label="@T["offboarding.successor"]" Selected="Successor" SelectedChanged="SetSuccessor" />
+        </div>
+        <div class="kb-keuzelijst" id="mail-en-gegevens">
+            <label><input type="checkbox" checked="@options.AutoReply" @onchange="e => SetReply(e.Value is true)" /> @T["offboarding.auto-reply"]</label>
+            <label><input type="checkbox" @bind="options.ForwardToSuccessor" @bind:after="Clear" /> @T["offboarding.forward"]</label>
+            <label><input type="checkbox" @bind="options.MailboxAccess" @bind:after="Clear" /> @T["offboarding.mailbox-access"]</label>
+            @if (person.Google is not null)
+            {
+                <label><input type="checkbox" @bind="options.TransferData" @bind:after="Clear" disabled="@(!PartOn(Moss365.Core.Setup.GoogleParts.DataTransfer))" /> @T["offboarding.transfer"]</label>
+                @if (MailPlatform == Platform.Gmail)
+                {
+                    <label><input type="checkbox" @bind="options.ExportMailbox" @bind:after="Clear" disabled="@(!PartOn(Moss365.Core.Setup.GoogleParts.Vault))" /> @T["offboarding.export"]</label>
+                }
+            }
+        </div>
+        @if (person.Google is not null && !PartOn(Moss365.Core.Setup.GoogleParts.DataTransfer)) { <p class="kb-zacht">@T["google.transfer.part-off"]</p> }
+        @if (person.Google is not null && MailPlatform == Platform.Gmail && !PartOn(Moss365.Core.Setup.GoogleParts.Vault)) { <p class="kb-zacht">@T["google.export.part-off"]</p> }
+        @if (options.AutoReply)
+        {
+            <label>@T["offboarding.reply.text"]
+                <textarea class="kb-invoer" rows="3" style="width:100%" aria-label="@T["offboarding.reply.text"]" @bind="options.ReplyText" @bind:after="Clear"></textarea>
+            </label>
+        }
+        @if (options.WantsMail || person.Google is not null)
+        {
+            <div class="kb-raster">
+                @if (options.WantsMail)
+                {
+                    <label>@T["offboarding.mail-until"]
+                        <input class="kb-invoer" type="date" value="@MailUntil.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" @onchange="SetUntil" aria-label="@T["offboarding.mail-until"]" />
+                    </label>
+                }
+                @if (person.Google is not null)
+                {
+                    <label>@T["offboarding.google-ou"]
+                        <select class="kb-invoer" aria-label="@T["offboarding.google-ou"]" @bind="options.GoogleOrgUnit" @bind:after="Clear">
+                            <option value="">@T["offboarding.google-ou.stay"]</option>
+                            @foreach (var o in GooglePlans.OrgUnits(State.Data)) { <option value="@o">@o</option> }
+                        </select>
+                    </label>
+                }
+            </div>
+        }
         <div class="kb-filters">
-            <button class="kb-knop kb-primair" @onclick="MakePlan">@T["bulk-tasks.make-plan"]</button>
+            <button class="kb-knop kb-primair" disabled="@busy" @onclick="MakePlan">@T["bulk-tasks.make-plan"]</button>
+            @if (busy) { <span class="kb-zacht">@T["offboarding.reading"]</span> }
         </div>
         <details class="kb-later">
             <summary>@T["offboarding.run-later-e-g-on"]</summary>
@@ -56,9 +105,9 @@
         </details>
     </section>
 
-    @if (plan is not null)
+    @if (outcome is not null)
     {
-        @foreach (var note in deviceNotes)
+        @foreach (var note in outcome.Notes)
         {
             <div class="kb-melding">@note</div>
         }
@@ -66,8 +115,24 @@
         {
             <p class="kb-zacht">@T["device.leaver.read-first"] <a href="toestellen">@T["menu.toestellen"]</a></p>
         }
-        <PlanView Plan="plan" Context="@($"Uitstroom {person.Name}")" Title="@T["menu.uitstroom"]" Executed="AfterExecute" />
+        <PlanView Plan="outcome.Plan" Context="@($"Uitstroom {person.Name}")" Title="@T["menu.uitstroom"]" Executed="AfterExecute" />
+        @if (outcome.Later.Count > 0 && outcome.LaterOn is { } day)
+        {
+            <section class="kb-kaart" id="later">
+                <h2>@T.Format("offboarding.later", day.ToString("dd/MM/yyyy"))</h2>
+                <ul class="kb-lijst">
+                    @foreach (var w in outcome.Later) { <li><PlatformLabel Platform="Platforms.Of(w)" /> @w.Description</li> }
+                </ul>
+                <p class="kb-zacht">@Html("offboarding.later.help")</p>
+            </section>
+        }
+        @if (rest is { } on) { <div class="kb-melding kb-goed">@T.Format("new-user.scheduled-on-0", on.ToString("dd/MM/yyyy HH:mm"))</div> }
     }
+}
+
+@if (State.HasGoogle)
+{
+    <GoogleLeaverJobs Round="round" />
 }
 
 @code {
@@ -75,7 +140,63 @@
 
     private Person? person;
     private OffboardingOptions options = new();
-    private IReadOnlyList<Change>? plan;
+    private OffboardingOutcome? outcome;
+    private DateTimeOffset? rest;
+    private bool busy;
+    private int round;
+
+    private static IEnumerable<Platform> PlatformsOf(Person p)
+    {
+        if (p.Ad is not null) yield return Platform.ActiveDirectory;
+        if (p.Entra is not null) yield return Platform.EntraId;
+        if (p.Google is not null) yield return Platform.GoogleWorkspace;
+    }
+
+    private Platform? MailPlatform => person is null ? null : MailLocations.PlatformOf(State.MailOf(person).System);
+
+    private bool PartOn(string part) => Moss365.Core.Setup.GoogleParts.IsOn(State.GoogleParts, part);
+
+    private Person? Successor => string.IsNullOrEmpty(options.Successor) ? null : State.Data.SearchPerson(options.Successor);
+
+    private DateOnly MailUntil => options.MailUntil ?? options.Date.AddDays(OffboardingPlans.MailDays);
+
+    /// <summary>The proposed text follows the successor as long as it was not changed by hand.</summary>
+    private void SetSuccessor(Person? p)
+    {
+        var proposed = person is not null && options.ReplyText == OffboardingPlans.ReplyProposal(person, Successor, State.Config);
+        options.Successor = p?.Key;
+        if (proposed)
+        {
+            options.ReplyText = OffboardingPlans.ReplyProposal(person!, p, State.Config);
+        }
+
+        Clear();
+    }
+
+    private void SetReply(bool on)
+    {
+        options.AutoReply = on;
+        if (on && person is not null && options.ReplyText.Trim().Length == 0)
+        {
+            options.ReplyText = OffboardingPlans.ReplyProposal(person, Successor, State.Config);
+        }
+
+        Clear();
+    }
+
+    private void SetUntil(ChangeEventArgs e)
+    {
+        options.MailUntil = DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : null;
+        Clear();
+    }
+
+    /// <summary>A new form: the manager is proposed as the successor.</summary>
+    private OffboardingOptions Fresh(DateOnly? date = null)
+    {
+        var fresh = new OffboardingOptions { Successor = person is null ? null : AttributePlans.ManagerOf(State.Data, person)?.Key };
+        if (date is { } d) fresh.Date = d;
+        return fresh;
+    }
 
     protected override void OnParametersSet()
     {
@@ -83,8 +204,9 @@
         if (newValue?.Key != person?.Key)
         {
             person = newValue;
-            options = person is null ? new() : State.PageState.Form<OffboardingOptions>(Form, Form, $"Uitstroom {person.Name}");
-            plan = null;
+            options = person is null ? new() : State.PageState.Form<OffboardingOptions>(Form, Form, $"Uitstroom {person.Name}", () => Fresh());
+            outcome = null;
+            rest = null;
         }
     }
 
@@ -94,7 +216,8 @@
 
     private void Clear()
     {
-        plan = null;
+        outcome = null;
+        rest = null;
         scheduled = null;
     }
 
@@ -109,7 +232,7 @@
         scheduled = whenValue;
         var date = options.Date;
         State.PageState.Forget(Form);
-        options = State.PageState.Form(Form, Form, $"Uitstroom {person.Name}", () => new OffboardingOptions { Date = date });
+        options = State.PageState.Form(Form, Form, $"Uitstroom {person.Name}", () => Fresh(date));
     }
 
     // The options are kept per person until you run or schedule the offboarding
@@ -121,21 +244,33 @@
         {
             State.PageState.Forget(Form);
         }
+
+        if (person is not null && outcome is not null)
+        {
+            rest = State.ScheduleRest(person, outcome, results);
+            round++;
+            // The password nobody needs to know (an account in Google that stays on for its mail)
+            foreach (var w in outcome.Plan) w.Secret = null;
+        }
     }
 
-    // The devices of the person (R17): retire a personal device; a company device is returned, never wiped in this plan
-    private IReadOnlyList<string> deviceNotes = Array.Empty<string>();
-
-    private void MakePlan()
+    /// <summary>One plan over every platform; a personal device is retired, a company device is returned (R17).</summary>
+    private async Task MakePlan()
     {
-        if (person is null)
+        if (person is null || busy)
         {
-            plan = null;
             return;
         }
 
-        var devices = Moss365.Core.Devices.LeaverDevices.Plan(State.IntuneDevices ?? Array.Empty<Moss365.Core.Devices.IntuneDevice>(), person);
-        plan = PlanBuilder.Offboarding(State.Data, State.Config, person, options).Concat(devices.Plan).ToList();
-        deviceNotes = devices.Notes;
+        busy = true;
+        rest = null;
+        try
+        {
+            outcome = await State.OffboardingPlanAsync(person, options);
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 }

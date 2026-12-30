@@ -34,6 +34,18 @@ public sealed partial class PlanScreenTests
             new Moss365.Core.Google.GmailVacation(false, string.Empty, string.Empty, false, null, null),
             Array.Empty<string>(), Array.Empty<Moss365.Core.Google.GmailFilter>(), string.Empty, Array.Empty<string>()));
 
+        /// <summary>G3: the groups of a user, the state of an export and its one file.</summary>
+        public Task<IReadOnlyList<Moss365.Core.Google.GoogleMembership>?> ReadGroupsOfAsync(string user, CancellationToken cancel)
+            => Task.FromResult<IReadOnlyList<Moss365.Core.Google.GoogleMembership>?>(data.Groups.Select(g => new Moss365.Core.Google.GoogleMembership(g, new GoogleMember(user, "MEMBER", "USER"))).ToList());
+
+        public static readonly byte[] ExportContent = System.Text.Encoding.UTF8.GetBytes("pst");
+
+        public Task<Moss365.Core.Google.GoogleJobStatus?> ReadJobAsync(Moss365.Core.Google.GoogleJob job, CancellationToken cancel)
+            => Task.FromResult<Moss365.Core.Google.GoogleJobStatus?>(new(Moss365.Core.Google.GoogleJobState.Done, "3 / 3", job.Kind == Moss365.Core.Google.GoogleJobKind.Transfer ? null
+                : new[] { new Moss365.Core.Google.GoogleExportFile("b", "x/mailbox.zip", 3, Convert.ToHexString(System.Security.Cryptography.MD5.HashData(ExportContent))) }));
+
+        public Task DownloadExportAsync(Moss365.Core.Google.GoogleExportFile file, Stream to, CancellationToken cancel) => to.WriteAsync(ExportContent, cancel).AsTask();
+
         public Task<GoogleData> ReadAsync(IProgress<string>? progress, CancellationToken cancel)
         {
             Reads++;

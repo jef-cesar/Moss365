@@ -75,6 +75,14 @@ public sealed class WindowsEnvironment : IAppEnvironment
         }
     }
 
+    public bool CanChooseFolder => true;
+
+    public string? ChooseFolder(string title)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = title, Multiselect = false };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+
     public void ShowFile(string path)
     {
         if (File.Exists(path))

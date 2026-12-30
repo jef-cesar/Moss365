@@ -84,8 +84,8 @@ base permissions of Microsoft 365; after the update to 0.42.0 Google asks the co
 | `admin.directory.rolemanagement.readonly` | Admin roles of users, for the whole organisation or one organisational unit (only read) |
 | `admin.reports.audit.readonly` | The sign-in and admin logs (only read) |
 
-Licences, group settings, the alerts and the Gmail settings are each a **part** of Google on *Verbindingen* (U40,
-U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
+Licences, group settings, the alerts, the Gmail settings, the data transfer and Vault are each a **part** of Google on
+*Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
 Google again, with the new consent.
 
 | Part | Scope | API |
@@ -94,6 +94,8 @@ Google again, with the new consent.
 | Google group settings | `apps.groups.settings` | `groupssettings.googleapis.com` |
 | Google alerts | `apps.alerts` | `alertcenter.googleapis.com` |
 | Gmail settings | `gmail.settings.basic`, `gmail.settings.sharing`, for the service account only | `gmail.googleapis.com` |
+| Google data transfer | `admin.datatransfer` | `admin.googleapis.com` |
+| Google Vault | `ediscovery`, `devstorage.read_only` | `vault.googleapis.com`, `storage-api.googleapis.com` |
 
 The script turns all these APIs on; an API that is on gives no right by itself.
 
@@ -141,6 +143,48 @@ more before it runs a step. Moss365 never deletes a user or a group in Google.
 - **Calendar resources**, on the page *Google-agendabronnen*: the name, the capacity, the floor and the description.
 - **Licences**, with the part Google licences, on the page of the person: assign a licence the organisation already
   uses, or remove one (Gmail, Drive and Calendar stop for that user).
+
+## Onboarding and offboarding over all platforms (G3)
+
+The pages *Nieuwe gebruiker* and *Uitstroom* make one plan over AD, Microsoft 365 and Google, each step with its label.
+The rules are in `src/Moss365.Core/Changes/OffboardingPlans.cs` and `OnboardingPlans.cs`.
+
+**A leaver**, in this order for Google:
+
+1. **The mail**, when it lives in Gmail and the part Gmail settings is on: the automatic reply, forwarding to who takes
+   over, and access to the mailbox (a delegate), up to and including a last day (30 days after leaving when you choose
+   none). Mail in Exchange Online gets the same there; for mail elsewhere the page says that it is work by hand.
+2. **The account.** Google refuses new mail for a suspended account. So with a step for the mail the account stays on
+   until the last day: with a new password that nobody knows, the recovery address and phone cleared (they are not read
+   or kept), signed out everywhere and without access for apps. The suspension is ready under *Gepland*. Without a
+   step for the mail the account is suspended right away. Choose an organisational unit to move it there as well.
+3. **Drive and Calendar** to who takes over (part Google data transfer): every file, private ones included, and the coming
+   events with guests. This cannot be undone.
+4. **The mailbox as PST** (part Google Vault): see below.
+5. **The groups**, with the role the person had (a warning for the last owner), and **the licences** with their part.
+   Take a licence away only when the data is handed over and the export is saved.
+
+Where the users of Google follow from Entra or AD, the synchronisation suspends the account and Moss365 does not; signing
+out and taking away the access of apps still happens in the plan. An admin role is only read: take it away in the admin
+console.
+
+**A new person** gets the account in Google in the same plan where Google keeps its own users: the same name before the @
+and the same first password, the organisational unit and the Google groups of the job profile, the groups of the person to
+take over from (as an ordinary member), and a licence with its part.
+
+### The mailbox as PST through Vault
+
+The export needs a Vault licence and the Vault privileges, and the scope of Vault can search the mail of everyone. That is
+why it is a part, why only the profile Beheerder may do it, and why Moss365 only asks for the mailbox of the person in the
+plan.
+
+1. The plan makes a matter in Vault with one export of the mailbox. If the export cannot start, the matter is removed.
+2. Google makes the files in the background. *Bezig bij Google* on *Uitstroom* shows how far it is. Google keeps the files
+   for fifteen days.
+3. *Opslaan* writes the files in a folder of your choice. Each file is checked against the checksum of Google, never
+   overwrites another one, and its SHA-256 goes into the change log. Who saved it goes into the access log. A large
+   mailbox comes as several files, and Google may pack them in a ZIP file.
+4. A plan then removes the export and its matter from Vault. The mailbox itself stays as it is.
 
 ## Gmail settings (part, U34)
 

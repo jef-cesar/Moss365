@@ -60,8 +60,10 @@ public sealed partial class RefreshTargets
         {
             if (w.TargetSystem == TargetSystem.Google)
             {
-                // Gmail settings are not part of the inventory; the directory is read again
-                targets.Google |= !w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal);
+                // Gmail settings, a transfer and an export are not part of the inventory; the rest is read again
+                targets.Google |= !w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal)
+                                  && w.ChangeAction is not (ChangeAction.GoogleTransferData or ChangeAction.GoogleExportMailbox
+                                      or ChangeAction.GoogleRemoveExport or ChangeAction.GoogleClearRecovery);
                 continue;
             }
 

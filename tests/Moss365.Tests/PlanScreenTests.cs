@@ -736,7 +736,13 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
             }
 
             Executed.AddRange(changes);
-            return Task.FromResult<IReadOnlyList<ChangeResult>>(changes.Select(w => ChangeResult.Ok(w)).ToList());
+            return Task.FromResult<IReadOnlyList<ChangeResult>>(changes.Select(w => ChangeResult.Ok(w, w.ChangeAction switch
+            {
+                // What goes on at Google after the plan comes back as an id (G3)
+                ChangeAction.GoogleExportMailbox => "m-1/e-1",
+                ChangeAction.GoogleTransferData => "t-1",
+                _ => string.Empty,
+            })).ToList());
         }
     }
 

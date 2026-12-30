@@ -36,6 +36,12 @@ public sealed class JobProfile
     /// <summary>Only in AD.</summary>
     public string? LogonScript { get; set; }
 
+    /// <summary>Addresses of Google groups (G3): a new user with an account in Google gets them.</summary>
+    public List<string> GoogleGroups { get; set; } = new();
+
+    /// <summary>The organisational unit of the account in Google (G3).</summary>
+    public string? GoogleOrgUnit { get; set; }
+
     /// <summary>The same profile without the version, to see whether the content changed.</summary>
     internal string Content()
     {

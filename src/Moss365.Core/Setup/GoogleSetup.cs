@@ -67,7 +67,7 @@ public static class GoogleSetup
 
     /// <summary>The APIs this tenant needs: the Admin SDK always, and the API of every part that is on.</summary>
     public static IReadOnlyList<string> NeededApis(IReadOnlyCollection<string> parts)
-        => new[] { "admin.googleapis.com" }.Concat(GoogleParts.All.Where(p => GoogleParts.IsOn(parts, p.Key)).Select(p => p.Api)).Distinct().ToList();
+        => new[] { "admin.googleapis.com" }.Concat(GoogleParts.All.Where(p => GoogleParts.IsOn(parts, p.Key)).SelectMany(p => p.Apis)).Distinct().ToList();
 
     public static SetupAssessment Assess(GoogleSetupInput i)
     {

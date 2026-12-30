@@ -2,6 +2,32 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.45.0
+
+Onboarding and offboarding over AD, Microsoft 365 and Google Workspace in one plan (step G3, U36;
+[docs/google.md](docs/google.md)). Not yet tested with a real Workspace domain (issue 19).
+
+- **A leaver is one plan over every platform**, each step with its label. The choices on *Uitstroom* are the same for
+  all: disabling the account also suspends it in Google, revoking the sessions also signs out there and takes away the
+  access of apps, and the groups and licences of Google are in the list. Nobody is ever deleted.
+- **The mail and the data**: choose who takes over (the manager is proposed), an automatic reply with a proposed text,
+  forwarding and access to the mailbox, up to a last day. Moss365 sets it where the mail lives: Exchange Online or Gmail
+  (with the part Gmail settings).
+- **An account in Google that still gets mail stays on until that last day**, because Google refuses mail for a suspended
+  account. It gets a password that nobody knows, its recovery address and phone are cleared, and it is signed out
+  everywhere. The suspension is ready under *Gepland* for the last day; as always it does not run by itself.
+- **Drive and Calendar to the successor** (new part *Google-gegevensoverdracht*, off by default): Google does it in the
+  background, and *Uitstroom* shows how far it is.
+- **The Gmail mailbox as PST** (new part *Google Vault*, off by default; it needs a Vault licence): Google makes the export,
+  Moss365 saves the files in a folder of your choice, checks each one, writes the SHA-256 in the change log, and then
+  removes the export from Vault with a plan.
+- **A new person** can get the account in Google in the same plan, with the same first password, the Google groups and
+  the organisational unit of the job profile, the groups of a colleague and a licence. Where Google follows from Entra or
+  AD, Moss365 makes no account and says that the synchronisation does.
+- **Fixed**: the warning at suspending a Google user said that mail still comes in; Google refuses it.
+- **Fixed**: a new cloud user that was scheduled for later did not show its first password, and its follow-up was lost.
+- An offboarding that was scheduled earlier is computed again when you open it, so it now also shows the steps in Google.
+
 ## 0.44.0
 
 Microsoft 365 without an app registration of your own (decided on 30 December 2026, U42 and U43;

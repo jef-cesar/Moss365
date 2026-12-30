@@ -110,7 +110,11 @@ public sealed class ScheduledAction
 }
 
 /// <summary>The plan of a scheduled action at the moment of running, or why that is not possible.</summary>
-public sealed record ScheduledPlan(IReadOnlyList<Change> Plan, string? Password, IReadOnlyList<string> Errors);
+public sealed record ScheduledPlan(IReadOnlyList<Change> Plan, string? Password, IReadOnlyList<string> Errors)
+{
+    /// <summary>The offboarding over all platforms (G3), with its notes and the steps for a later day.</summary>
+    public OffboardingOutcome? Offboarding { get; init; }
+}
 
 public static class ScheduledPlans
 {
@@ -171,7 +175,9 @@ public static class ScheduledPlans
 
     /// <summary>The plan to run now: an offboarding computed again from the current data, an onboarding with a new
     /// initial password.</summary>
-    public static ScheduledPlan PlanFor(ScheduledAction a, InventoryData data, Configuration.OrganisationConfig config)
+    /// <param name="offboarding">What an offboarding needs to know next to the inventory (G3), read for this
+    /// person.</param>
+    public static ScheduledPlan PlanFor(ScheduledAction a, InventoryData data, Configuration.OrganisationConfig config, OffboardingContext? offboarding = null)
     {
         if (a.Kind == ScheduledKind.CaExclusionEnd)
         {
@@ -195,7 +201,8 @@ public static class ScheduledPlans
                 return new ScheduledPlan(Array.Empty<Change>(), null, new[] { Texts.T["code.scheduled.the-user-is-not-or"] });
             }
 
-            return new ScheduledPlan(PlanBuilder.Offboarding(data, config, person, a.Options ?? new OffboardingOptions()), null, Array.Empty<string>());
+            var leaving = OffboardingPlans.Build(data, config, person, a.Options ?? new OffboardingOptions(), offboarding ?? new OffboardingContext());
+            return new ScheduledPlan(leaving.Plan, null, Array.Empty<string>()) { Offboarding = leaving };
         }
 
         var errors = new List<string>();
@@ -207,7 +214,7 @@ public static class ScheduledPlans
 
         var plan = a.Changes.Select(Copy).ToList();
         string? password = null;
-        foreach (var w in plan.Where(w => w.ChangeAction is ChangeAction.AdCreateUser or ChangeAction.GraphCreateUser))
+        foreach (var w in plan.Where(w => w.ChangeAction is ChangeAction.AdCreateUser or ChangeAction.GraphCreateUser or ChangeAction.GoogleCreateUser))
         {
             password ??= NameRules.InitialPassword();
             w.Secret = password;
