@@ -51,7 +51,7 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   only when the part is on, taken away when it is off, and the engine refuses the changes of a part that is off.
   Google (U41): `Setup/GoogleSetup.cs` (`Assess` compares gcloud's `GcloudState` and the check of the project with what
   is needed; the actions `GcloudCreateProject`, `GcloudEnableServices`, `GcloudCreateServiceAccount`,
-  `GcloudCreateServiceAccountKey`, role Settings), run by `Connections/Google/GcloudSetup.cs` (gcloud of the PC, fixed
+  `GcloudCreateGmailKey`, role Settings), run by `Connections/Google/GcloudSetup.cs` (gcloud of the PC, fixed
   commands with checked arguments; the key comes back in `Secret` and `ManagementState.ExecuteGoogleSetupAsync` keeps
   it with `SaveGmailKey`), shown by `GoogleSetupPanel` on `inrichten` (which fits Microsoft 365 or Google); the
   consent screen, the OAuth client and the domain-wide delegation stay by hand and are checked afterwards.

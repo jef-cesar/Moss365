@@ -264,7 +264,7 @@ public sealed partial class PlanScreenTests
 
         public Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, CancellationToken cancel)
         {
-            foreach (var w in changes.Where(w => w.ChangeAction == ChangeAction.GcloudCreateServiceAccountKey))
+            foreach (var w in changes.Where(w => w.ChangeAction == ChangeAction.GcloudCreateGmailKey))
             {
                 w.Secret = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
                 {
@@ -314,8 +314,8 @@ public sealed partial class PlanScreenTests
         page.WaitForAssertion(() => Assert.Contains("Wat gcloud doet in het project", page.Markup, StringComparison.Ordinal));
         Assert.Equal("moss365-contoso", s.Settings.GoogleProjectId);
         ConfirmSteady(page, () => { });
-        page.WaitForAssertion(() => Assert.Contains(cloud.Executed, w => w.ChangeAction == ChangeAction.GcloudCreateServiceAccountKey));
-        Assert.Equal(new[] { ChangeAction.GcloudCreateProject, ChangeAction.GcloudEnableServices, ChangeAction.GcloudCreateServiceAccount, ChangeAction.GcloudCreateServiceAccountKey },
+        page.WaitForAssertion(() => Assert.Contains(cloud.Executed, w => w.ChangeAction == ChangeAction.GcloudCreateGmailKey));
+        Assert.Equal(new[] { ChangeAction.GcloudCreateProject, ChangeAction.GcloudEnableServices, ChangeAction.GcloudCreateServiceAccount, ChangeAction.GcloudCreateGmailKey },
             cloud.Executed.Select(w => w.ChangeAction));
 
         // The key is kept (encrypted on Windows), gone from the plan and never in the change log

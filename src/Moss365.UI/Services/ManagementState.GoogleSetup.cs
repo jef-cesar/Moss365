@@ -114,7 +114,7 @@ public sealed partial class ManagementState
             .ExecuteAsync(plan, context, progress, cancel);
         Log.Information("Wizard Google: plan uitgevoerd: {Gelukt} gelukt, {Mislukt} mislukt", results.Count(r => r.Status == ResultStatus.Succeeded), results.Count(r => r.Status == ResultStatus.Failed));
 
-        foreach (var w in plan.Where(w => w.ChangeAction == ChangeAction.GcloudCreateServiceAccountKey))
+        foreach (var w in plan.Where(w => w.ChangeAction == ChangeAction.GcloudCreateGmailKey))
         {
             if (w.Secret is { Length: > 0 } key && results.Any(r => r.ChangeId == w.Id && r.Status == ResultStatus.Succeeded))
             {

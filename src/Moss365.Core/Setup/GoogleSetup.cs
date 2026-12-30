@@ -189,7 +189,7 @@ public static class GoogleSetup
                 keyOk ? Texts.T.Format("google-setup.key.ok", i.Key!.KeyId) : i.Key is { } other ? Texts.T.Format("google-setup.key.other", other.ClientEmail) : Texts.T["google-setup.key.missing"]);
             if (!keyOk && canRun && (g?.ServiceAccountClientId is { Length: > 0 } || madeAccount is not null))
             {
-                plan.Add(Step0(ChangeAction.GcloudCreateServiceAccountKey, project, Texts.T.Format("google-setup.plan.key", account), new(),
+                plan.Add(Step0(ChangeAction.GcloudCreateGmailKey, project, Texts.T.Format("google-setup.plan.key", account), new(),
                     madeAccount?.Id, Texts.T["google-setup.plan.key-warning"]));
             }
 

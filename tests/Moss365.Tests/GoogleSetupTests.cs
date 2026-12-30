@@ -18,7 +18,7 @@ public sealed class GoogleSetupTests
     {
         var gcloud = new GcloudState(true, "beheer@example.com", false, null, null);
         var a = GoogleSetup.Assess(new GoogleSetupInput("moss365-contoso", gcloud, false, false, Gmail, null, null));
-        Assert.Equal(new[] { ChangeAction.GcloudCreateProject, ChangeAction.GcloudEnableServices, ChangeAction.GcloudCreateServiceAccount, ChangeAction.GcloudCreateServiceAccountKey },
+        Assert.Equal(new[] { ChangeAction.GcloudCreateProject, ChangeAction.GcloudEnableServices, ChangeAction.GcloudCreateServiceAccount, ChangeAction.GcloudCreateGmailKey },
             a.Plan.Select(w => w.ChangeAction));
         var apis = a.Plan[1];
         Assert.Equal("admin.googleapis.com gmail.googleapis.com", apis.P("apis"));
@@ -100,7 +100,7 @@ public sealed class GoogleSetupTests
             TargetSystem = TargetSystem.Google, ChangeAction = a, Target = "moss365-contoso", Description = "x",
             Parameters = p.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.OrdinalIgnoreCase),
         };
-        var key = Step(ChangeAction.GcloudCreateServiceAccountKey);
+        var key = Step(ChangeAction.GcloudCreateGmailKey);
         var results = await gcloud.ExecuteAsync(new[]
         {
             Step(ChangeAction.GcloudCreateProject, ("naam", "Moss365")),

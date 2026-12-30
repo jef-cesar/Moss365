@@ -184,7 +184,7 @@ public static class PermissionTable
         ChangeAction.GraphCreateApplication or ChangeAction.GraphUpdateApplication or ChangeAction.GraphCreateServicePrincipal
             or ChangeAction.GraphUpdateServicePrincipal or ChangeAction.GraphGrantConsent or ChangeAction.GraphAssignAppRole
             or ChangeAction.GcloudCreateProject or ChangeAction.GcloudEnableServices or ChangeAction.GcloudCreateServiceAccount
-            or ChangeAction.GcloudCreateServiceAccountKey => Permission.Settings,
+            or ChangeAction.GcloudCreateGmailKey => Permission.Settings,
         _ => Permission.Manage,
     };
 

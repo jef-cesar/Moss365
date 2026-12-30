@@ -120,7 +120,7 @@ public sealed class GcloudSetup(Func<IReadOnlyList<string>, TimeSpan, Cancellati
                 return Result(w, await RunAsync(cancel, Short, "iam", "service-accounts", "create", GoogleSetup.ServiceAccountName,
                     "--display-name=Moss365 Gmail settings", $"--project={project}"));
 
-            case ChangeAction.GcloudCreateServiceAccountKey:
+            case ChangeAction.GcloudCreateGmailKey:
             {
                 // A folder of its own, only for this moment: the key is read back and the folder removed at once
                 var folder = Path.Combine(Path.GetTempPath(), "moss365-" + Guid.NewGuid().ToString("N"));

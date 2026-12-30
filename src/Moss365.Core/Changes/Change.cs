@@ -140,7 +140,7 @@ public enum ChangeAction
     GcloudCreateProject,          // naam
     GcloudEnableServices,         // apis (separated by spaces)
     GcloudCreateServiceAccount,   // the service account of the part Gmail settings
-    GcloudCreateServiceAccountKey, // its key comes back in Secret, is kept encrypted and never logged
+    GcloudCreateGmailKey, // its key comes back in Secret, is kept encrypted and never logged
 }
 
 /// <summary>
