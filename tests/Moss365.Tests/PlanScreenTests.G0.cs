@@ -18,7 +18,7 @@ public sealed partial class PlanScreenTests
     private static readonly string[] GooglePages = { "google-nieuw", "google-groepen", "google-groep", "google-bronnen" };
 
     private static readonly string[] Microsoft365Pages =
-        { "gasten", "postvakken", "rooms", "contacten", "beveiliging", "conditional-access", "licenties", "samenwerking", "gastenverlenging" };
+        { "gasten", "postvakken", "rooms", "contacten", "beveiliging", "conditional-access", "samenwerking", "gastenverlenging" };
 
     [Fact]
     public void EveryCombinationOfSystemsShowsOnlyItsPages()
@@ -39,6 +39,7 @@ public sealed partial class PlanScreenTests
             Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("bewaarde-logboeken")); // G1: the Google logs too
             Assert.All(GooglePages, p => Assert.Equal(systems.HasGoogle(), Fits(p))); // G2
             Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("inrichten")); // U41: the wizard for Google too
+            Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("licenties")); // G4: the licences of Google too
 
             // Every page of the menu either fits or belongs to a system the tenant does not have
             foreach (var page in MenuModel.AllPages.Select(i => i.Href.Split('?')[0]))
@@ -49,7 +50,7 @@ public sealed partial class PlanScreenTests
                                        || (first is "koppelingen" or "bron" && systems.Count() < 2)
                                        || (first == "bewaarde-logboeken" && !(hasMicrosoft365 || systems.HasGoogle()))
                                        || (GooglePages.Contains(first) && !systems.HasGoogle())
-                                       || (first == "inrichten" && !(hasMicrosoft365 || systems.HasGoogle()));
+                                       || (first is "inrichten" or "licenties" && !(hasMicrosoft365 || systems.HasGoogle()));
                 Assert.True(Fits(page) || belongsElsewhere, $"{systems}: {page}");
             }
         }
@@ -238,10 +239,18 @@ public sealed partial class PlanScreenTests
     {
         public List<string> Asked { get; } = new();
 
+        /// <summary>G4: every domain has its mail in Gmail, and the TXT records per name.</summary>
+        public bool Gmail { get; set; }
+
+        public Dictionary<string, string[]> Txt { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Task<IReadOnlyList<string>?> TxtAsync(string domain, string? prefix = null, CancellationToken cancel = default)
+            => Task.FromResult<IReadOnlyList<string>?>(Txt.GetValueOrDefault(prefix is null ? domain : $"{prefix}.{domain}") ?? Array.Empty<string>());
+
         public Task<IReadOnlyList<Moss365.Core.Mail.MxRecord>> MxAsync(string domain, CancellationToken cancel = default)
         {
             Asked.Add(domain);
-            var host = domain.Contains("fabrikam", StringComparison.Ordinal) ? "aspmx.l.google.com" : domain.Replace('.', '-') + ".mail.protection.outlook.com";
+            var host = Gmail || domain.Contains("fabrikam", StringComparison.Ordinal) ? "aspmx.l.google.com" : domain.Replace('.', '-') + ".mail.protection.outlook.com";
             return Task.FromResult<IReadOnlyList<Moss365.Core.Mail.MxRecord>>(new[] { new Moss365.Core.Mail.MxRecord(10, host) });
         }
     }

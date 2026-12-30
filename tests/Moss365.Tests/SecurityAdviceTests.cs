@@ -25,7 +25,7 @@ public class SecurityAdviceTests
                 Assert.True(en.Has($"advice.{a.Key}.{field}"), $"advice.{a.Key}.{field}");
             }
 
-            Assert.All(a.Links, l => Assert.StartsWith("https://learn.microsoft.com/", l, StringComparison.Ordinal));
+            Assert.All(a.Links, l => Assert.StartsWith(a.Key.StartsWith("google-", StringComparison.Ordinal) ? "https://support.google.com/a/answer/" : "https://learn.microsoft.com/", l, StringComparison.Ordinal));
         }
 
         Assert.Equal("https://attack.mitre.org/techniques/T1558/003/", new AdviceInfo("x", 1, "T1558.003", Array.Empty<string>()).TechniqueLink);

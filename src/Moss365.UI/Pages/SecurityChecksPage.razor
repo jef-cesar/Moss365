@@ -47,6 +47,7 @@
         <select class="kb-invoer" @bind="days" aria-label="@T["security-checks.alerts"]"><option value="1">@T["security-checks.day"]</option><option value="7">@T["days.7"]</option><option value="30">@T["days.30"]</option></select>
     </label>
     @if (State.HasMicrosoft365) { <label><input type="checkbox" @bind="rules" /> @T["security-checks.also-check-inbox-rules-slow"]</label> }
+    @if (State.HasGoogle && State.GmailKey is not null && State.GoogleParts.Contains(Moss365.Core.Setup.GoogleParts.GmailSettings)) { <label><input type="checkbox" @bind="mailboxes" /> @T["security-checks.every-gmail-mailbox"]</label> }
     @if (busy) { <span class="kb-zacht">@T.Format("security-checks.busy-0", running)</span> }
 </div>
 
@@ -213,6 +214,7 @@
 @code {
     private bool busy;
     private bool rules;
+    private bool mailboxes;
     private int days = 7;
     private string? open;
     private string? info;
@@ -314,7 +316,7 @@
         running = State.SecurityCheckList().FirstOrDefault(c => c.Key == key).Title ?? key;
         try
         {
-            await State.RunSecurityCheckAsync(key, days, rules, round: round);
+            await State.RunSecurityCheckAsync(key, days, key == Moss365.Core.Google.GoogleSecurity.Forwarding ? mailboxes : rules, round: round);
         }
         finally
         {

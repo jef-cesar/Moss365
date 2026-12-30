@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Moss365.Core.Changes;
+using Moss365.Core.Google;
 using Moss365.Core.Inventory;
 using Moss365.Core.Localization;
 using Moss365.Core.Storage;
@@ -122,6 +123,16 @@ public static class SecurityAdvice
             "https://learn.microsoft.com/windows-server/security/credentials-protection-and-management/protected-users-security-group",
             "https://learn.microsoft.com/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models",
         }),
+        // Google Workspace (G4)
+        new(GoogleSecurity.TwoStep, 3, "T1078.004", new[] { "https://support.google.com/a/answer/9176657" }),
+        new(GoogleSecurity.Admins, 3, "T1078.004", new[] { "https://support.google.com/a/answer/9011373" }),
+        new(GoogleSecurity.Apps, 2, "T1528", new[] { "https://support.google.com/a/answer/7281227" }),
+        new(GoogleSecurity.Sharing, 2, "T1530", new[] { "https://support.google.com/a/answer/60781", "https://support.google.com/a/answer/167097" }),
+        new(GoogleSecurity.Forwarding, 2, "T1114.003", new[] { "https://support.google.com/a/answer/2491924" }),
+        new(GoogleSecurity.Settings, 3, "T1556", new[] { "https://support.google.com/a/answer/7587183" }),
+        new(GoogleSecurity.Domains, 2, "T1566", new[] { "https://support.google.com/a/answer/174124", "https://support.google.com/a/answer/2466580" }),
+        new(GoogleSecurity.Alerts, 0, "T1078", new[] { "https://support.google.com/a/answer/9105393" }),
+        new(GoogleSecurity.ContextAware, 0, "T1078", new[] { "https://support.google.com/a/answer/9275380" }),
     };
 
     public static AdviceInfo? Info(string key) => All.FirstOrDefault(a => string.Equals(a.Key, key, StringComparison.OrdinalIgnoreCase));
@@ -142,11 +153,12 @@ public static class SecurityAdvice
     /// <summary>A line can be solved as a plan: it has a fix this version knows, and is not OK or accepted.</summary>
     private static bool CanSolve(CheckRow r)
         => r.Fix is { } f && (AccountFlags.ContainsKey(f) || f is AdHardening.Protect or AdHardening.RemoveMember or AdHardening.AesOnly
-                                  or AdHardening.AdminCount or AdHardening.Quota or AdHardening.RecycleBin || TenantAdvice.Fixes.Contains(f) || ExchangeAdvice.Fixes.Contains(f))
+                                  or AdHardening.AdminCount or AdHardening.Quota or AdHardening.RecycleBin || TenantAdvice.Fixes.Contains(f) || ExchangeAdvice.Fixes.Contains(f)
+                                  || GoogleAdvice.Fixes.Contains(f))
            && r.AcceptedUntil is null && r.Status != CheckStatus.Ok;
 
     /// <summary>Guided (U16): one line per plan, with what it affects first.</summary>
-    private static bool Guided(string? fix) => AdHardening.Guided(fix) || fix is TenantAdvice.WeakMethods or ExchangeAdvice.SmtpAuth;
+    private static bool Guided(string? fix) => AdHardening.Guided(fix) || GoogleAdvice.Guided(fix) || fix is TenantAdvice.WeakMethods or ExchangeAdvice.SmtpAuth;
 
     /// <summary>The lines of a check that are solved together in one plan: with a fix that is not guided.</summary>
     public static IReadOnlyList<CheckRow> Solvable(SecurityCheck check)
@@ -178,7 +190,7 @@ public static class SecurityAdvice
     /// <summary>The plan for one line: an account flag, or a fix of <see cref="AdHardening"/>.</summary>
     public static PlanOutcome SolveRow(InventoryData data, CheckRow r, AdviceContext? context = null)
     {
-        if ((AdHardening.Plan(r, data) ?? TenantAdvice.Plan(r, data, context) ?? ExchangeAdvice.Plan(r)) is { } solved)
+        if ((AdHardening.Plan(r, data) ?? TenantAdvice.Plan(r, data, context) ?? ExchangeAdvice.Plan(r) ?? GoogleAdvice.Plan(r, data, context)) is { } solved)
         {
             return solved;
         }

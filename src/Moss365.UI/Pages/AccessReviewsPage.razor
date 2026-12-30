@@ -26,7 +26,7 @@
                     <td><input type="checkbox" checked="@chosen.Contains(id)" aria-label="@r.Subject.Name" @onchange="e => Toggle(id, e.Value is true)" /></td>
                     <td>@T[$"access-reviews.kind.{r.Subject.Kind}"]</td>
                     <td>@r.Subject.Name</td>
-                    <td class="kb-getal">@r.Subject.Members.Count</td>
+                    <td class="kb-getal">@r.Subject.Count</td>
                     <td><input class="kb-invoer" value="@r.Setting.Reviewer" disabled="@(!CanEdit)" aria-label="@T.Format("access-reviews.reviewer-of", r.Subject.Name)" @onchange="e => SetReviewer(r, e.Value?.ToString())" /></td>
                     <td>
                         <select class="kb-invoer" value="@r.Setting.Months" disabled="@(!CanEdit)" aria-label="@T.Format("access-reviews.interval-of", r.Subject.Name)" @onchange="e => SetMonths(r, e.Value?.ToString())">
@@ -46,17 +46,30 @@
                     <td>
                         @if (CanEdit)
                         {
-                            <button class="kb-knop kb-klein" @onclick="() => Open(r)">@T["access-reviews.review"]</button>
+                            <button class="kb-knop kb-klein" disabled="@reading" @onclick="() => Open(r)">@T["access-reviews.review"]</button>
                         }
                     </td>
                 </tr>
             }
         </tbody>
     </table>
-    @if (CanEdit)
+    @if (CanEdit && State.HasMicrosoft365)
     {
-        <button class="kb-knop" disabled="@(chosen.Count == 0)" @onclick="Ask">@T.Format("access-reviews.mail-reviewers", chosen.Count)</button>
+        <button class="kb-knop" disabled="@(chosen.Count == 0 || reading)" @onclick="Ask">@T.Format("access-reviews.mail-reviewers", chosen.Count)</button>
     }
+    @if (CanEdit && OtherGoogleGroups.Count > 0)
+    {
+        <div class="kb-filters" id="google-groep-toevoegen">
+            <label>@T["access-reviews.google-group"]
+                <select class="kb-invoer" @bind="newGroup" aria-label="@T["access-reviews.google-group"]">
+                    <option value="">@T["access-reviews.google-group.choose"]</option>
+                    @foreach (var g in OtherGoogleGroups) { <option value="@g.Email">@g.Name (@g.Email)</option> }
+                </select>
+            </label>
+            <button class="kb-knop kb-klein" disabled="@(newGroup.Length == 0)" @onclick="AddGoogleGroup">@T["access-reviews.google-group.add"]</button>
+        </div>
+    }
+    @if (note is not null) { <div class="kb-melding">@note</div> }
 </section>
 
 @if (open is { } subject)
@@ -105,6 +118,9 @@
     private IReadOnlyList<ReviewDue> due = Array.Empty<ReviewDue>();
     private readonly HashSet<string> chosen = new(StringComparer.OrdinalIgnoreCase);
     private ReviewSubject? open;
+    private bool reading;
+    private string? note;
+    private string newGroup = string.Empty;
     private readonly Dictionary<string, bool> keep = new(StringComparer.OrdinalIgnoreCase);
     private Moss365.Core.Changes.PlanOutcome? outcome;
     private string title = string.Empty;
@@ -137,12 +153,34 @@
         }
     }
 
-    private void Open(ReviewDue r)
+    // Google groups (G4) that are not on the list by themselves: any of them can be added
+    private IReadOnlyList<GoogleGroup> OtherGoogleGroups
+        => State.Data.GoogleGroups.Where(g => !due.Any(r => r.Subject.Kind == ReviewKind.GoogleGroup && string.Equals(r.Subject.Key, g.Email, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private void AddGoogleGroup()
     {
-        open = r.Subject;
+        State.SaveReviewSetting(new ReviewSetting(AccessReviews.SubjectId(ReviewKind.GoogleGroup, newGroup), string.Empty));
+        newGroup = string.Empty;
+        due = State.AccessReviewsDue();
+    }
+
+    // The members of a Google group are read now, the others are in the data already
+    private async Task<ReviewSubject?> WithMembers(ReviewSubject subject)
+    {
+        reading = true;
+        (var read, note) = await State.WithReviewMembersAsync(subject);
+        reading = false;
+        return read;
+    }
+
+    private async Task Open(ReviewDue r)
+    {
+        open = null;
         keep.Clear();
         finished = null;
         outcome = null;
+        open = await WithMembers(r.Subject);
     }
 
     private void Finish()
@@ -159,9 +197,22 @@
         due = State.AccessReviewsDue();
     }
 
-    private void Ask()
+    private async Task Ask()
     {
+        var asked = new List<ReviewDue>();
+        foreach (var r in due.Where(r => chosen.Contains(r.Subject.Id)).ToList())
+        {
+            if (await WithMembers(r.Subject) is { } subject)
+            {
+                asked.Add(r with { Subject = subject });
+            }
+            else
+            {
+                return; // the note says which members could not be read
+            }
+        }
+
         title = T["access-reviews.mail-title"];
-        outcome = AccessReviews.AskReviewers(due.Where(r => chosen.Contains(r.Subject.Id)), AccessReviews.DefaultQuestion);
+        outcome = AccessReviews.AskReviewers(asked, AccessReviews.DefaultQuestion);
     }
 }

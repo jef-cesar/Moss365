@@ -63,7 +63,7 @@ public sealed partial class RefreshTargets
                 // Gmail settings, a transfer and an export are not part of the inventory; the rest is read again
                 targets.Google |= !w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal)
                                   && w.ChangeAction is not (ChangeAction.GoogleTransferData or ChangeAction.GoogleExportMailbox
-                                      or ChangeAction.GoogleRemoveExport or ChangeAction.GoogleClearRecovery);
+                                      or ChangeAction.GoogleRemoveExport or ChangeAction.GoogleClearRecovery or ChangeAction.GoogleRevokeAppToken);
                 continue;
             }
 

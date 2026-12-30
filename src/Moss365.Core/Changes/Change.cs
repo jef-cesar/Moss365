@@ -123,7 +123,7 @@ public enum ChangeAction
     GoogleAddGroupMember,         // Target = the address of the member; groep (id or address), rol (MEMBER, MANAGER, OWNER)
     GoogleRemoveGroupMember,      // Target = the address of the member; groep; Previous rol
     GoogleUpdateGroup,            // name, description; Previous
-    GoogleUpdateGroupSettings,    // Target = the group address; whoCanJoin, whoCanPostMessage, whoCanViewMembership, allowExternalMembers; Previous (part)
+    GoogleUpdateGroupSettings,    // Target = the group address; whoCanJoin, whoCanPostMessage, whoCanViewMembership, whoCanViewGroup, allowExternalMembers; Previous (part)
     GoogleUpdateResource,         // resourceName, capacity, floorName, resourceDescription; Previous
     GoogleAssignLicence,          // Target = the address of the user; productId, skuId, sku (part)
     GoogleRemoveLicence,          // Target = the address of the user; productId, skuId, sku (part)
@@ -140,14 +140,17 @@ public enum ChangeAction
     GcloudCreateProject,          // naam
     GcloudEnableServices,         // apis (separated by spaces)
     GcloudCreateServiceAccount,   // the service account of the part Gmail settings
-    GcloudCreateGmailKey,
+    GcloudCreateGmailKey, // its key comes back in Secret, is kept encrypted and never logged
 
     // Google Workspace at offboarding (G3): the data to a successor, the mailbox as PST through Vault, its clean-up, and
     // the recovery address and phone away
     GoogleTransferData,
     GoogleExportMailbox,
     GoogleRemoveExport,
-    GoogleClearRecovery, // its key comes back in Secret, is kept encrypted and never logged
+    GoogleClearRecovery,
+
+    // The advice of the Google checks (G4): one app loses the access one user gave it. Target = the address; clientId, app
+    GoogleRevokeAppToken,
 }
 
 /// <summary>

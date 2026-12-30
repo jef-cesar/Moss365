@@ -88,7 +88,7 @@ public sealed partial class ManagementState
         // Devices: as far as they were read on Toestellen in this session
         if (!IsHistoric)
         {
-            var read = AdComputers is not null || IntuneDevices is not null || EntraDevices is not null;
+            var read = AdComputers is not null || IntuneDevices is not null || EntraDevices is not null || GoogleDevices is not null;
             var now = DateTimeOffset.Now;
             Own("devices-noncompliant", OverviewBlock.Devices, IntuneDevices?.Count(d => string.Equals(d.Compliance, "noncompliant", StringComparison.OrdinalIgnoreCase)),
                 Texts.T["overview.devices-noncompliant"], "toestellen", IntuneDevices?.Any(d => string.Equals(d.Compliance, "noncompliant", StringComparison.OrdinalIgnoreCase)) == true);
@@ -97,9 +97,12 @@ public sealed partial class ManagementState
             var outdated = read
                 ? (AdComputers ?? Array.Empty<AdComputer>()).Count(c => c.Enabled && Lifecycle.Of(c.OperatingSystem, c.Version, now).Status == SupportStatus.Ended)
                   + (IntuneDevices ?? Array.Empty<IntuneDevice>()).Count(d => Lifecycle.Of(d.OperatingSystem, d.Version, now).Status == SupportStatus.Ended)
+                  + DeviceList.Count(r => r.Findings.Contains("updates-ended"))
                 : (int?)null;
             Own("devices-outdated", OverviewBlock.Devices, outdated, Texts.T["overview.devices-outdated"], "toestellen", outdated > 0);
-            var unencrypted = IntuneDevices?.Count(d => d.Encrypted == false);
+            // A device Intune knows too counts once
+            var unencrypted = IntuneDevices is null && GoogleDevices is null ? (int?)null
+                : DeviceList.Count(r => r.Intune is { } i ? i.Encrypted == false : r.Google is { InUse: true, Encrypted: false });
             Own("devices-unencrypted", OverviewBlock.Devices, unencrypted, Texts.T["overview.devices-unencrypted"], "toestellen", unencrypted > 0);
         }
 
@@ -113,7 +116,11 @@ public sealed partial class ManagementState
                 var guests = GuestRenewal.Due(Data, GuestReviews(), DateTimeOffset.Now).Count;
                 Own("guests-due", OverviewBlock.Hygiene, guests, Texts.T["overview.guests-due"], "gastenverlenging", guests > 0);
             }
+        }
 
+        // Microsoft 365, and the licences of Google (G4) once they are read
+        if (HasMicrosoft365 || Data.GoogleLicences.Count > 0)
+        {
             var waste = (int)Math.Round(LicenceAnalysis.Savings(LicenceAnalysis.Wasted(Data, reference), Config));
             Own("licence-waste", OverviewBlock.Hygiene, waste, Texts.T["overview.licence-waste"], "licenties", waste > 0, "€");
         }

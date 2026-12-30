@@ -1,6 +1,7 @@
 using Moss365.Core.Analysis;
 using Moss365.Core.Changes;
 using Moss365.Core.Configuration;
+using Moss365.Core.Google;
 using Moss365.Core.Inventory;
 using Moss365.Core.Localization;
 
@@ -24,6 +25,14 @@ public enum WasteKind
 /// <summary>A licence that brings nothing: the person, why, and which licences can go.</summary>
 public sealed record WastedLicence(Person Person, WasteKind Kind, IReadOnlyList<string> Skus, string Reason)
 {
+    /// <summary>The licences of Google (G4) that this line is about; empty for Microsoft 365.</summary>
+    public IReadOnlyList<GoogleLicence> Google { get; init; } = Array.Empty<GoogleLicence>();
+
+    public Platform Platform => Google.Count > 0 ? Platform.GoogleWorkspace : Platform.EntraId;
+
+    /// <summary>The names to show: those of Google, or the SKUs of Microsoft.</summary>
+    public IReadOnlyList<string> Names => Google.Count > 0 ? Google.Select(GoogleGroupPlans.SkuName).ToList() : Skus;
+
     public string KindText => Kind switch
     {
         WasteKind.Disabled => Texts.T["code.licence-analysis.disabled-account"],
@@ -96,20 +105,64 @@ public static class LicenceAnalysis
             }
         }
 
+        output.AddRange(WastedGoogle(d, now, unusedDays));
         return output.OrderBy(w => w.Kind).ThenBy(w => w.Person.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
+    /// <summary>The licences of Google per address (G4, read with the part "Google licences").</summary>
+    private static ILookup<string, GoogleLicence> GoogleByAddress(InventoryData d) => d.GoogleLicences.ToLookup(l => l.UserEmail, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The licences of Google that bring nothing (G4): a suspended account costs as much as an active one, and an account
+    /// not used for a long time. An archived user has a licence of its own for that: left alone.
+    /// </summary>
+    private static IEnumerable<WastedLicence> WastedGoogle(InventoryData d, DateTime now, int unusedDays)
+    {
+        var licences = GoogleByAddress(d);
+        foreach (var p in d.Persons.Where(p => p.Google is { Archived: false }))
+        {
+            var mine = licences[p.Google!.PrimaryEmail].ToList();
+            if (mine.Count == 0)
+            {
+                continue;
+            }
+
+            WastedLicence Line(WasteKind kind, string reason) => new(p, kind, mine.Select(l => l.SkuId).ToList(), reason) { Google = mine };
+            if (p.Google.Suspended)
+            {
+                yield return Line(WasteKind.Disabled, Texts.T["licence.google.suspended"]);
+                continue;
+            }
+
+            var last = GoogleSecurity.Date(p.Google.LastLogin)?.LocalDateTime;
+            if (last is null || last < now.AddDays(-unusedDays))
+            {
+                yield return Line(WasteKind.Unused, last is null ? Texts.T["code.licence-analysis.never-signed-in-or-unknown"] : Texts.T.Format("code.licence-analysis.last-signed-in-on", last));
+            }
+        }
+    }
+
+    /// <summary>The licences of Google per SKU, with how many people have each (Google gives no number that was bought).</summary>
+    public static IReadOnlyList<(string SkuId, string Name, int Assigned)> GoogleSkus(InventoryData d)
+        => d.GoogleLicences.GroupBy(l => l.SkuId, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, GoogleGroupPlans.SkuName(g.First()), g.Count()))
+            .OrderByDescending(x => x.Item3).ThenBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     public static decimal PriceOf(OrganisationConfig c, string sku) => c.LicencePrices.TryGetValue(sku, out var price) ? price : 0m;
 
+    /// <summary>The licences of Microsoft 365 of a person; those of Google are in the data (<see cref="CostPer"/>).</summary>
     public static decimal MonthlyCost(Person p, OrganisationConfig c) => (p.Entra?.Licences ?? Array.Empty<string>()).Sum(l => PriceOf(c, l));
 
     /// <summary>The cost per month of a group of people (department, division), most expensive first.</summary>
     public static IReadOnlyList<CostRow> CostPer(InventoryData d, OrganisationConfig c, Func<Person, string> key)
-        => d.Persons.Where(p => p.Entra is { Licences.Count: > 0 } && !p.IsGuest)
+    {
+        var google = GoogleByAddress(d);
+        IEnumerable<GoogleLicence> Of(Person p) => p.Google is { } g ? google[g.PrimaryEmail] : Enumerable.Empty<GoogleLicence>();
+        return d.Persons.Where(p => !p.IsGuest && (p.Entra is { Licences.Count: > 0 } || Of(p).Any()))
             .GroupBy(p => key(p) is { Length: > 0 } k ? k : Texts.T["plan.none"])
-            .Select(g => new CostRow(g.Key, g.Count(), g.Sum(p => MonthlyCost(p, c))))
+            .Select(g => new CostRow(g.Key, g.Count(), g.Sum(p => MonthlyCost(p, c) + Of(p).Sum(l => PriceOf(c, l.SkuId)))))
             .OrderByDescending(r => r.Cost).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
 
     /// <summary>What removing these licences saves per month.</summary>
     public static decimal Savings(IEnumerable<WastedLicence> list, OrganisationConfig c)
@@ -144,7 +197,8 @@ public static class LicenceAnalysis
     {
         var plan = new List<Change>();
         var errors = new List<string>();
-        foreach (var g in chosen.GroupBy(w => w.Person.Key))
+        var all = chosen.ToList();
+        foreach (var g in all.Where(w => w.Platform == Platform.EntraId).GroupBy(w => w.Person.Key))
         {
             var p = g.First().Person;
             if (p.Entra is not { } e)
@@ -173,6 +227,11 @@ public static class LicenceAnalysis
                 Warning = !onlyDuplicates && e.Mail.Length > 0 && g.Any(w => w.Kind == WasteKind.Disabled)
                     ? Texts.T["code.plan-builder.without-a-licence-the-mailbox"] : null,
             });
+        }
+
+        foreach (var w in all.Where(w => w.Platform == Platform.GoogleWorkspace))
+        {
+            plan.AddRange(w.Google.Select(l => GoogleGroupPlans.RemoveLicence(w.Person.Google!, l)));
         }
 
         return PlanOutcome.Of(plan, errors);

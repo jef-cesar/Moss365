@@ -19,11 +19,16 @@ public enum MailSystem
 /// <summary>One MX record of a domain: its preference (lower first) and the host.</summary>
 public sealed record MxRecord(int Preference, string Host);
 
-/// <summary>Reads the MX records of a domain through DNS (the system resolver of this PC).</summary>
+/// <summary>Reads the MX records, and for the security checks the TXT records, of a domain through DNS (the DNS servers of
+/// this PC).</summary>
 public interface IMxLookup
 {
     /// <summary>The MX records of a domain; empty when it has none. Throws when DNS cannot be asked.</summary>
     Task<IReadOnlyList<MxRecord>> MxAsync(string domain, CancellationToken cancel = default);
+
+    /// <summary>The TXT records of a domain, or of one of its fixed names (<paramref name="prefix"/>: "_dmarc" or
+    /// "google._domainkey"); empty when it has none, null when this cannot ask.</summary>
+    Task<IReadOnlyList<string>?> TxtAsync(string domain, string? prefix = null, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<string>?>(null);
 }
 
 /// <summary>Where the mail of one domain really arrives, by its MX records, at the time of the check.</summary>

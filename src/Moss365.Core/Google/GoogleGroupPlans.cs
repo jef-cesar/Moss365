@@ -10,7 +10,8 @@ namespace Moss365.Core.Google;
 
 /// <summary>The settings of a Google group as they have to become (G2, part "Google group settings"); null = do not
 /// change.</summary>
-public sealed record GoogleGroupSettingsDesired(string? WhoCanJoin = null, string? WhoCanPost = null, string? WhoCanViewMembership = null, bool? AllowExternalMembers = null);
+public sealed record GoogleGroupSettingsDesired(string? WhoCanJoin = null, string? WhoCanPost = null, string? WhoCanViewMembership = null, bool? AllowExternalMembers = null,
+    string? WhoCanView = null);
 
 /// <summary>A calendar resource as it has to become (G2); null = do not change.</summary>
 public sealed record GoogleResourceDesired(string? Name = null, int? Capacity = null, string? Floor = null, string? Description = null, bool ClearCapacity = false);
@@ -35,6 +36,9 @@ public static class GoogleGroupPlans
         { "NONE_CAN_POST", "ALL_OWNERS_CAN_POST", "ALL_MANAGERS_CAN_POST", "ALL_MEMBERS_CAN_POST", "ALL_IN_DOMAIN_CAN_POST", "ANYONE_CAN_POST" };
 
     public static IReadOnlyList<string> ViewOptions { get; } = new[] { "ALL_OWNERS_CAN_VIEW", "ALL_MANAGERS_CAN_VIEW", "ALL_MEMBERS_CAN_VIEW", "ALL_IN_DOMAIN_CAN_VIEW" };
+
+    /// <summary>Who may read the conversations of a group (whoCanViewGroup).</summary>
+    public static IReadOnlyList<string> ReadOptions { get; } = new[] { "ALL_OWNERS_CAN_VIEW", "ALL_MANAGERS_CAN_VIEW", "ALL_MEMBERS_CAN_VIEW", "ALL_IN_DOMAIN_CAN_VIEW", "ANYONE_CAN_VIEW" };
 
     /// <summary>The readable name of a role or a setting value.</summary>
     public static string Name(string value) => Texts.T.Text("google.value." + value.ToLowerInvariant().Replace('_', '-'), value);
@@ -131,6 +135,7 @@ public static class GoogleGroupPlans
         Setting("whoCanJoin", group.WhoCanJoin, desired.WhoCanJoin, JoinOptions);
         Setting("whoCanPostMessage", group.WhoCanPost, desired.WhoCanPost, PostOptions);
         Setting("whoCanViewMembership", group.WhoCanViewMembership, desired.WhoCanViewMembership, ViewOptions);
+        Setting("whoCanViewGroup", group.WhoCanView, desired.WhoCanView, ReadOptions);
         if (desired.AllowExternalMembers is { } external && external != group.AllowExternalMembers)
         {
             parameters["allowExternalMembers"] = external ? "True" : "False";
@@ -143,7 +148,7 @@ public static class GoogleGroupPlans
         }
 
         var open = parameters.GetValueOrDefault("whoCanJoin") == "ANYONE_CAN_JOIN" || parameters.GetValueOrDefault("whoCanPostMessage") == "ANYONE_CAN_POST"
-                   || parameters.GetValueOrDefault("allowExternalMembers") == "True";
+                   || parameters.GetValueOrDefault("allowExternalMembers") == "True" || parameters.GetValueOrDefault("whoCanViewGroup") == "ANYONE_CAN_VIEW";
         return PlanOutcome.Of(new[]
         {
             new Change

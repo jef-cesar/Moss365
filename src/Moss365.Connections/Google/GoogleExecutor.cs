@@ -106,6 +106,10 @@ public sealed partial class GoogleConnection
                 return ChangeResult.Ok(w, Texts.T.Format("google.tokens.revoked", tokens.Count));
             }
 
+            case ChangeAction.GoogleRevokeAppToken:
+                return await AlreadyAsync(w, () => SendAsync(HttpMethod.Delete, $"{user}/tokens/{Key(w.P("clientId"))}", null, cancel),
+                    HttpStatusCode.NotFound, "google.app.already-gone", cancel);
+
             case ChangeAction.GoogleAddAlias:
                 return await AlreadyAsync(w, () => SendAsync(HttpMethod.Post, $"{user}/aliases", new JsonObject { ["alias"] = w.P("alias") }, cancel),
                     HttpStatusCode.Conflict, "google.alias.already", cancel);
@@ -131,7 +135,7 @@ public sealed partial class GoogleConnection
                 return ChangeResult.Ok(w);
 
             case ChangeAction.GoogleUpdateGroupSettings:
-                await SendAsync(HttpMethod.Patch, $"{GroupsSettings}/{Key(w.Target)}?alt=json", Fields(w, "whoCanJoin", "whoCanPostMessage", "whoCanViewMembership", "allowExternalMembers"), cancel);
+                await SendAsync(HttpMethod.Patch, $"{GroupsSettings}/{Key(w.Target)}?alt=json", Fields(w, "whoCanJoin", "whoCanPostMessage", "whoCanViewMembership", "whoCanViewGroup", "allowExternalMembers"), cancel);
                 return ChangeResult.Ok(w);
 
             case ChangeAction.GoogleUpdateResource:

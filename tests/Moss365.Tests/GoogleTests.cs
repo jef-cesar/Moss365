@@ -193,7 +193,7 @@ public sealed class GoogleTests
         var licences = Moss365.Core.Setup.GoogleParts.Scopes(new[] { Moss365.Core.Setup.GoogleParts.Licences });
         Assert.Contains("https://www.googleapis.com/auth/apps.licensing", licences);
         Assert.DoesNotContain("https://www.googleapis.com/auth/apps.alerts", licences);
-        Assert.Equal(new[] { "admin.googleapis.com", "licensing.googleapis.com", "groupssettings.googleapis.com", "alertcenter.googleapis.com", "gmail.googleapis.com", "vault.googleapis.com", "storage-api.googleapis.com" }, Moss365.Core.Setup.GoogleParts.Apis);
+        Assert.Equal(new[] { "admin.googleapis.com", "licensing.googleapis.com", "groupssettings.googleapis.com", "alertcenter.googleapis.com", "gmail.googleapis.com", "vault.googleapis.com", "storage-api.googleapis.com", "cloudidentity.googleapis.com" }, Moss365.Core.Setup.GoogleParts.Apis);
     }
 
     [Fact]

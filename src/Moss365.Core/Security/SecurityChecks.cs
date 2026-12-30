@@ -485,6 +485,23 @@ public static class SecurityChecks
             }
         }
 
+        // Google Workspace (G4): a new admin role, only when the roles were read before too
+        if (before.GoogleUsers.Count > 0)
+        {
+            var google = now.GoogleUsers.GroupBy(u => u.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().PrimaryEmail, StringComparer.OrdinalIgnoreCase);
+            var oldRoles = before.GoogleRoles.Select(r => (r.Role, r.UserId)).ToHashSet();
+            foreach (var r in before.GoogleRoles.Count == 0 ? Enumerable.Empty<GoogleRoleAssignment>() : now.GoogleRoles.Where(r => !oldRoles.Contains((r.Role, r.UserId))))
+            {
+                rows.Add(new CheckRow($"Google: {r.Role}", Texts.T.Format("code.security-checks.new", google.GetValueOrDefault(r.UserId, r.UserId)), CheckStatus.Problem));
+            }
+
+            var suspended = before.GoogleUsers.Where(u => u.Suspended).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var u in now.GoogleUsers.Where(u => !u.Suspended && suspended.Contains(u.Id)))
+            {
+                rows.Add(new CheckRow(u.PrimaryEmail, Texts.T["google.sec.alert.active-again"], CheckStatus.Attention));
+            }
+        }
+
         // Looked up by name and id instead of searching the whole earlier list per account (linear, not quadratic);
         // the first account with a name wins, as before
         var adBefore = new Dictionary<string, AdUser>(StringComparer.OrdinalIgnoreCase);

@@ -193,12 +193,14 @@ public static class GoogleSetup
                     madeAccount?.Id, Texts.T["google-setup.plan.key-warning"]));
             }
 
-            var delegation = i.Checks?.FirstOrDefault(c => c.Name == Texts.T["gmail.check"]);
+            // With the part Google devices the same delegation has one more scope: the first check that fails counts
+            var delegated = i.Checks?.Where(c => c.Name == Texts.T["gmail.check"] || c.Name == Texts.T["google.read.computers"]).ToList();
+            var delegation = delegated?.FirstOrDefault(c => !c.Ok) ?? delegated?.FirstOrDefault();
             var clientId = keyOk ? i.Key!.ClientId : g?.ServiceAccountClientId ?? string.Empty;
             Item("gmail", "google-setup.delegation", delegation?.Ok == true ? SetupStatus.InOrder : delegation is null ? SetupStatus.Unknown : SetupStatus.Missing,
                 delegation?.Ok == true
                     ? Texts.T["google-setup.delegation.ok"]
-                    : Texts.T.Format("google-setup.delegation.todo", clientId.Length > 0 ? clientId : "?", string.Join(",", GoogleParts.GmailScopes), DelegationUrl));
+                    : Texts.T.Format("google-setup.delegation.todo", clientId.Length > 0 ? clientId : "?", string.Join(",", GoogleParts.DelegationScopes(i.Parts)), DelegationUrl));
         }
 
         return new SetupAssessment(items, plan, null);

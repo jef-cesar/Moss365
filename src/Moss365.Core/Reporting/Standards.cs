@@ -1,3 +1,4 @@
+using Moss365.Core.Google;
 using Moss365.Core.Security;
 using Moss365.Core.Localization;
 
@@ -21,17 +22,17 @@ public static class Standards
 
     public static IReadOnlyList<StandardControl> All => new[]
     {
-        new StandardControl(Nis2, "21.2.a", Texts.T["standard.nis2.21.2.a"], new[] { "secure-score", "gpo", "ad-beveiliging" }, Texts.T["standard.nis2.21.2.a.evidence"]),
-        new StandardControl(Nis2, "21.2.b", Texts.T["standard.nis2.21.2.b"], new[] { "meldingen", "risico", "doorsturen" }, Texts.T["standard.nis2.21.2.b.evidence"]),
-        new StandardControl(Nis2, "21.2.d", Texts.T["standard.nis2.21.2.d"], new[] { "app-rechten", "app-geheimen" }, Texts.T["standard.nis2.21.2.d.evidence"]),
+        new StandardControl(Nis2, "21.2.a", Texts.T["standard.nis2.21.2.a"], new[] { "secure-score", "gpo", "ad-beveiliging", GoogleSecurity.Settings }, Texts.T["standard.nis2.21.2.a.evidence"]),
+        new StandardControl(Nis2, "21.2.b", Texts.T["standard.nis2.21.2.b"], new[] { "meldingen", "risico", "doorsturen", GoogleSecurity.Alerts, GoogleSecurity.Forwarding }, Texts.T["standard.nis2.21.2.b.evidence"]),
+        new StandardControl(Nis2, "21.2.d", Texts.T["standard.nis2.21.2.d"], new[] { "app-rechten", "app-geheimen", GoogleSecurity.Apps }, Texts.T["standard.nis2.21.2.d.evidence"]),
         new StandardControl(Nis2, "21.2.f", Texts.T["standard.nis2.21.2.f"], new[] { "secure-score" }, Texts.T["standard.nis2.21.2.f.evidence"]),
-        new StandardControl(Nis2, "21.2.i", Texts.T["standard.nis2.21.2.i"], new[] { "rollen", "ad-beveiliging", "meldingen", AccessReviews.CheckKey }, Texts.T["standard.nis2.21.2.i.evidence"]),
-        new StandardControl(Nis2, "21.2.j", Texts.T["standard.nis2.21.2.j"], new[] { "zwakke-mfa" }, Texts.T["standard.nis2.21.2.j.evidence"]),
+        new StandardControl(Nis2, "21.2.i", Texts.T["standard.nis2.21.2.i"], new[] { "rollen", "ad-beveiliging", "meldingen", GoogleSecurity.Admins, GoogleSecurity.Sharing, AccessReviews.CheckKey }, Texts.T["standard.nis2.21.2.i.evidence"]),
+        new StandardControl(Nis2, "21.2.j", Texts.T["standard.nis2.21.2.j"], new[] { "zwakke-mfa", GoogleSecurity.TwoStep }, Texts.T["standard.nis2.21.2.j.evidence"]),
         new StandardControl(Cis, "5", Texts.T["standard.cis.5"], new[] { "meldingen", "ad-beveiliging" }, Texts.T["standard.cis.5.evidence"]),
-        new StandardControl(Cis, "6", Texts.T["standard.cis.6"], new[] { "rollen", "zwakke-mfa", AccessReviews.CheckKey }, Texts.T["standard.cis.6.evidence"]),
-        new StandardControl(Cis, "4", Texts.T["standard.cis.4"], new[] { "gpo", "secure-score" }, Texts.T["standard.cis.4.evidence"]),
+        new StandardControl(Cis, "6", Texts.T["standard.cis.6"], new[] { "rollen", "zwakke-mfa", GoogleSecurity.Admins, GoogleSecurity.TwoStep, AccessReviews.CheckKey }, Texts.T["standard.cis.6.evidence"]),
+        new StandardControl(Cis, "4", Texts.T["standard.cis.4"], new[] { "gpo", "secure-score", GoogleSecurity.Settings }, Texts.T["standard.cis.4.evidence"]),
         new StandardControl(Cis, "8", Texts.T["standard.cis.8"], new[] { "meldingen" }, Texts.T["standard.cis.8.evidence"]),
-        new StandardControl(Cis, "15", Texts.T["standard.cis.15"], new[] { "app-rechten", "app-geheimen" }, Texts.T["standard.cis.15.evidence"]),
+        new StandardControl(Cis, "15", Texts.T["standard.cis.15"], new[] { "app-rechten", "app-geheimen", GoogleSecurity.Apps }, Texts.T["standard.cis.15.evidence"]),
     };
 
     /// <summary>Every measure with the worst result of its checks; a check that did not run is unknown.</summary>
