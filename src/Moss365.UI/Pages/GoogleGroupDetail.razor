@@ -51,6 +51,14 @@ else
                         @foreach (var o in GoogleGroupPlans.ViewOptions) { <option value="@o">@GoogleGroupPlans.Name(o)</option> }
                     </select>
                 </label>
+                @if (group.WhoCanView.Length > 0)
+                {
+                    <label>@T["google.group.whocanviewgroup"]
+                        <select class="kb-invoer" value="@read" @onchange="e => read = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage)" aria-label="@T["google.group.whocanviewgroup"]">
+                            @foreach (var o in GoogleGroupPlans.ReadOptions) { <option value="@o">@GoogleGroupPlans.Name(o)</option> }
+                        </select>
+                    </label>
+                }
                 <label><input type="checkbox" checked="@external" @onchange="e => external = e.Value is true" disabled="@(!CanManage)" /> @T["google.group.allowexternalmembers"]</label>
             </div>
             @if (CanManage)
@@ -124,6 +132,7 @@ else
     private string join = string.Empty;
     private string post = string.Empty;
     private string view = string.Empty;
+    private string read = string.Empty;
     private bool external;
     private IReadOnlyList<GoogleMember>? members;
     private string? note;
@@ -164,7 +173,7 @@ else
         }
 
         (name, description) = (group.Name, group.Description);
-        (join, post, view, external) = (group.WhoCanJoin, group.WhoCanPost, group.WhoCanViewMembership, group.AllowExternalMembers == true);
+        (join, post, view, read, external) = (group.WhoCanJoin, group.WhoCanPost, group.WhoCanViewMembership, group.WhoCanView, group.AllowExternalMembers == true);
     }
 
     private async Task ReadMembers()
@@ -181,7 +190,7 @@ else
 
     private void MakeEditPlan() => Show(GoogleGroupPlans.Edit(group!, name, description, Follows));
 
-    private void MakeSettingsPlan() => Show(GoogleGroupPlans.Settings(group!, new GoogleGroupSettingsDesired(join, post, view, external), State.GoogleParts));
+    private void MakeSettingsPlan() => Show(GoogleGroupPlans.Settings(group!, new GoogleGroupSettingsDesired(join, post, view, external, read), State.GoogleParts));
 
     private void AddMember() => Show(GoogleGroupPlans.AddMember(State.Data, group!, newMember, newRole, members, State.GoogleDomains, Follows));
 

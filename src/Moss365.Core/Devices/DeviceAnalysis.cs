@@ -48,10 +48,45 @@ public sealed record EntraDevice(string Id, string DeviceId, string Name, string
     public bool Hybrid => string.Equals(TrustType, "ServerAd", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>One device over AD, Entra and Intune (R17), with what deserves a look (keys of <see cref="DeviceAnalysis.Findings"/>).</summary>
-public sealed record DeviceRecord(string Name, AdComputer? Ad, EntraDevice? Entra, IntuneDevice? Intune, IReadOnlyList<string> Findings)
+/// <summary>Where Google knows a device from (G4): a phone or tablet, a device with ChromeOS, or a computer with endpoint
+/// verification.</summary>
+public enum GoogleDeviceKind
 {
-    public DateTimeOffset? LastSeen => new[] { Ad?.LastLogon, Entra?.LastSignIn, Intune?.LastSync }.Where(d => d is not null).DefaultIfEmpty(null).Max();
+    Mobile,
+    ChromeOs,
+    Computer,
+}
+
+/// <summary>A device in Google Workspace (G4, part "Google devices"), only read. The status is the one of Google
+/// (APPROVED, PENDING, ACTIVE, DEPROVISIONED, ...).</summary>
+public sealed record GoogleDevice(string Id, GoogleDeviceKind Kind, string Name, string Owner, string OperatingSystem, string Version, string Status, DateTimeOffset? LastSync)
+{
+    public string Serial { get; init; } = string.Empty;
+
+    public string Model { get; init; } = string.Empty;
+
+    /// <summary>A device of the organisation, of the person, or null when Google does not say.</summary>
+    public bool? Company { get; init; }
+
+    public bool? Encrypted { get; init; }
+
+    /// <summary>Google sees that the device was tampered with (rooted or jailbroken).</summary>
+    public bool Compromised { get; init; }
+
+    /// <summary>The day after which a device with ChromeOS gets no more updates.</summary>
+    public DateOnly? UpdatesUntil { get; init; }
+
+    /// <summary>Still in use: not disabled, deprovisioned, blocked or wiped.</summary>
+    public bool InUse => Status.ToUpperInvariant() is not ("DISABLED" or "DEPROVISIONED" or "RETURN_ARRIVED" or "SHIPPED" or "BLOCKED" or "WIPED" or "DEVICE_WIPED" or "ACCOUNT_WIPED" or "DELETED" or "UNPROVISIONED");
+}
+
+/// <summary>What was read of the devices of Google, with what could not be read.</summary>
+public sealed record GoogleDevicesReading(IReadOnlyList<GoogleDevice> Devices, string? Note);
+
+/// <summary>One device over AD, Entra, Intune (R17) and Google (G4), with what deserves a look (keys of <see cref="DeviceAnalysis.Findings"/>).</summary>
+public sealed record DeviceRecord(string Name, AdComputer? Ad, EntraDevice? Entra, IntuneDevice? Intune, IReadOnlyList<string> Findings, GoogleDevice? Google = null)
+{
+    public DateTimeOffset? LastSeen => new[] { Ad?.LastLogon, Entra?.LastSignIn, Intune?.LastSync, Google?.LastSync }.Where(d => d is not null).DefaultIfEmpty(null).Max();
 }
 
 /// <summary>A Microsoft 365 group (or Team): owners and activity, read live.</summary>
@@ -88,15 +123,21 @@ public static class DeviceAnalysis
     public static bool Outdated(string os) => Lifecycle.Of(os, string.Empty, DateTimeOffset.Now).Status == SupportStatus.Ended;
 
     /// <summary>What a device in the one list can have: in AD but not in Entra, not in Intune, only in Intune, more than one
-    /// record in Entra, not seen for 90 days.</summary>
-    public static IReadOnlyList<string> Findings { get; } = new[] { "ad-only", "not-managed", "intune-orphan", "duplicate", "stale" };
+    /// record in Entra, not seen for 90 days; Google sees tampering, or a device with ChromeOS gets no more updates (G4).</summary>
+    public static IReadOnlyList<string> Findings { get; } = new[] { "compromised", "updates-ended", "ad-only", "not-managed", "intune-orphan", "duplicate", "stale" };
 
     /// <summary>
     /// One list over AD, Entra and Intune (R17): Intune and Entra by the Entra device id, AD and Entra by name for a
-    /// hybrid joined device. A source that was not read (null) gives no findings about it.
+    /// hybrid joined device; a device of Google (G4) by the serial number Intune has too, otherwise on its own line. A
+    /// source that was not read (null) gives no findings about it.
     /// </summary>
-    public static IReadOnlyList<DeviceRecord> Combine(IReadOnlyList<AdComputer>? ad, IReadOnlyList<EntraDevice>? entra, IReadOnlyList<IntuneDevice>? intune, DateTimeOffset now, int staleDays = 90)
+    public static IReadOnlyList<DeviceRecord> Combine(IReadOnlyList<AdComputer>? ad, IReadOnlyList<EntraDevice>? entra, IReadOnlyList<IntuneDevice>? intune, DateTimeOffset now, int staleDays = 90,
+        IReadOnlyList<GoogleDevice>? google = null)
     {
+        // Several people can have the same device in Google: the line seen last counts
+        var googleBySerial = (google ?? Array.Empty<GoogleDevice>()).Where(g => g.Serial.Length > 0)
+            .GroupBy(g => g.Serial, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.LastSync).First(), StringComparer.OrdinalIgnoreCase);
+        var usedGoogle = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entraList = entra ?? Array.Empty<EntraDevice>();
         var intuneList = intune ?? Array.Empty<IntuneDevice>();
         var intuneByEntra = new Dictionary<string, IntuneDevice>(StringComparer.OrdinalIgnoreCase);
@@ -135,9 +176,28 @@ public static class DeviceAnalysis
         found.AddRange(intuneList.Where(i => !usedIntune.Contains(i.Id)).Select(i => (i.Name, (AdComputer?)null, (EntraDevice?)null, (IntuneDevice?)i)));
         found.AddRange((ad ?? Array.Empty<AdComputer>()).Where(c => !usedAd.Contains(c.Name)).Select(c => (c.Name, (AdComputer?)c, (EntraDevice?)null, (IntuneDevice?)null)));
 
-        return found.Select(f =>
+        var all = found.Select(f =>
+        {
+            var g = f.Intune is { Serial.Length: > 0 } i && googleBySerial.TryGetValue(i.Serial, out var same) && usedGoogle.Add(same.Serial) ? same : null;
+            return (f.Name, f.Ad, f.Entra, f.Intune, Google: g);
+        }).ToList();
+        all.AddRange((google ?? Array.Empty<GoogleDevice>()).Where(g => g.Serial.Length == 0 || (!usedGoogle.Contains(g.Serial) && ReferenceEquals(googleBySerial[g.Serial], g)))
+            .Select(g => (g.Name, (AdComputer?)null, (EntraDevice?)null, (IntuneDevice?)null, (GoogleDevice?)g)));
+
+        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        return all.Select(f =>
         {
             var points = new List<string>();
+            if (f.Google is { InUse: true, Compromised: true })
+            {
+                points.Add("compromised");
+            }
+
+            if (f.Google is { InUse: true, UpdatesUntil: { } until } && until < today)
+            {
+                points.Add("updates-ended");
+            }
+
             if (entra is not null && f.Ad is { Enabled: true } && f.Entra is null)
             {
                 points.Add("ad-only");
@@ -158,8 +218,8 @@ public static class DeviceAnalysis
                 points.Add("duplicate");
             }
 
-            var record = new DeviceRecord(f.Name, f.Ad, f.Entra, f.Intune, points);
-            if ((f.Ad?.Enabled ?? f.Entra?.Enabled ?? true) && (record.LastSeen is not { } seen || seen < now.AddDays(-staleDays)))
+            var record = new DeviceRecord(f.Name, f.Ad, f.Entra, f.Intune, points, f.Google);
+            if ((f.Ad?.Enabled ?? f.Entra?.Enabled ?? f.Google?.InUse ?? true) && (record.LastSeen is not { } seen || seen < now.AddDays(-staleDays)))
             {
                 points.Add("stale");
             }

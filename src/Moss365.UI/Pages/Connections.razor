@@ -260,7 +260,8 @@
     // G2, part Gmail settings: the key of the service account, read from its JSON file and kept encrypted
     private string? gmailMessage;
 
-    private static string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.GmailScopes);
+    // With the part Google devices the service account needs one more scope (G4)
+    private string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.DelegationScopes(State.GoogleParts));
 
     private string ScopesOf(Moss365.Core.Setup.GooglePart part)
         => part.Scopes.Count > 0 ? string.Join(", ", part.Scopes.Select(s => s[(s.LastIndexOf('/') + 1)..])) : T["connections.gmail.through-service-account"];

@@ -67,7 +67,9 @@ public static class Access
             "bewaarde-logboeken" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
             "vergelijk" => hasAd && hasMicrosoft365,
             "logonscripts" or "wachtwoorden" => hasAd,
-            "licenties" or "samenwerking" or "gastenverlenging" => hasMicrosoft365,
+            "samenwerking" or "gastenverlenging" => hasMicrosoft365,
+            // G4: the licences of Google and their costs too
+            "licenties" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
             "nieuw" => hasAd || hasMicrosoft365, // in AD, or in the cloud (0.31)
             "google-nieuw" or "google-groepen" or "google-groep" or "google-bronnen" => systems.HasFlag(TenantSystems.GoogleWorkspace), // G2
             _ => true,

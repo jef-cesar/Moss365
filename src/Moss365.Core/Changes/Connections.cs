@@ -384,6 +384,25 @@ public interface IGoogleConnection
     /// <summary>How far a transfer or an export is (G3); null when this connection cannot read it.</summary>
     Task<Core.Google.GoogleJobStatus?> ReadJobAsync(Core.Google.GoogleJob job, CancellationToken cancel) => Task.FromResult<Core.Google.GoogleJobStatus?>(null);
 
+    /// <summary>Who gave an app access, or took it back, since a time (G4, Reports API); null when this connection cannot
+    /// read it.</summary>
+    Task<IReadOnlyList<Core.Google.GoogleTokenEvent>?> ReadTokenEventsAsync(DateTimeOffset since, int max, CancellationToken cancel) => Task.FromResult<IReadOnlyList<Core.Google.GoogleTokenEvent>?>(null);
+
+    /// <summary>Who turned on forwarding outside the domain since a time (G4, Reports API).</summary>
+    Task<IReadOnlyList<Core.Google.GoogleForwardEvent>?> ReadForwardEventsAsync(DateTimeOffset since, int max, CancellationToken cancel) => Task.FromResult<IReadOnlyList<Core.Google.GoogleForwardEvent>?>(null);
+
+    /// <summary>Where the mail of a user goes now (G4, part "Gmail settings"); null without the part or its key.</summary>
+    Task<Core.Google.GoogleForwardNow?> ReadForwardNowAsync(string user, CancellationToken cancel) => Task.FromResult<Core.Google.GoogleForwardNow?>(null);
+
+    /// <summary>Whom context-aware access refused since a time (G4, Reports API).</summary>
+    Task<IReadOnlyList<Core.Google.GoogleAccessDenied>?> ReadAccessDeniedAsync(DateTimeOffset since, int max, CancellationToken cancel) => Task.FromResult<IReadOnlyList<Core.Google.GoogleAccessDenied>?>(null);
+
+    /// <summary>The settings of the Admin console that matter for security (G4, part "Google settings"); null without it.</summary>
+    Task<IReadOnlyList<Core.Google.GooglePolicy>?> ReadPoliciesAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Core.Google.GooglePolicy>?>(null);
+
+    /// <summary>The devices of Google (G4, part "Google devices"); null without it.</summary>
+    Task<Devices.GoogleDevicesReading?> ReadDevicesAsync(IProgress<string>? progress, CancellationToken cancel) => Task.FromResult<Devices.GoogleDevicesReading?>(null);
+
     /// <summary>Writes one file of an export of Vault to a stream (G3).</summary>
     Task DownloadExportAsync(Core.Google.GoogleExportFile file, Stream to, CancellationToken cancel) => throw new NotSupportedException(Texts.T["google.not-available"]);
 }

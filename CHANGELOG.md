@@ -2,6 +2,31 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.47.0
+
+Google Workspace in the security checks, the devices, the licences and the access reviews (step G4;
+[docs/google.md](docs/google.md)). Not yet tested with a real Workspace domain (issue 19). There is no 0.46.0 yet: that number
+stays for the Exchange mailbox as PST (issue 45).
+
+- **Nine security checks for Google**, in the same list, the same hardening score and the same reports as AD and
+  Microsoft 365, each with its explanation: 2-Step Verification, administrators, apps with access, groups and files open to
+  outside, forwarding outside, the settings of the admin console, SPF, DKIM and DMARC, open alerts, and context-aware
+  access. What could not be looked at is *onbekend* with the reason, also when the licence for it is missing.
+- **Solving as a plan** where Google allows it: closing a group that anyone can join or read, no members from outside,
+  turning off forwarding or a filter that forwards, and taking back the access of an app (this last one cannot be undone).
+  For the rest the explanation says where it is in the admin console.
+- **Two new parts**, off by default and only reading: *Google-instellingen* (the settings of the admin console) and
+  *Google-toestellen*. For a project made before this version, turn on the Cloud Identity API: *Tenant inrichten* or the
+  script does it.
+- **The devices of Google** in the one device list: phones, tablets, ChromeOS and computers with endpoint verification,
+  joined with Intune by the serial number; with a mark for a device that was tampered with or gets no more updates.
+- **The licences and costs of Google** next to those of Microsoft: a price per licence, the costs per department over both,
+  and the suspended or unused accounts that still have a licence. The page is there for a tenant with only Google too.
+- **Access reviews** for the admin roles of Google and for the groups that are open to outside, or any group you add.
+- **Who may read the conversations** of a Google group is a setting on its page.
+- The list of what each edition of Google Workspace has is corrected from Google's own pages (Vault, context-aware
+  access and device management of the Essentials, Frontline, Education and Cloud Identity editions).
+
 ## 0.45.0
 
 Onboarding and offboarding over AD, Microsoft 365 and Google Workspace in one plan (step G3, U36;

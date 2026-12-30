@@ -118,7 +118,7 @@ public sealed class ConnectionFactory : IConnectionFactory
         }
 
         // G2, part Gmail settings (U34): the service account, only with the part on and its key kept
-        Google.GmailTokens? gmail = null;
+        Google.GmailTokens? gmail = null, devices = null;
         if (Core.Setup.GoogleParts.IsOn(settings.GoogleParts, Core.Setup.GoogleParts.GmailSettings) && Key(settings) is { } account)
         {
             lock (_lock)
@@ -129,16 +129,29 @@ public sealed class ConnectionFactory : IConnectionFactory
                 }
 
                 gmail = _gmail;
+
+                // G4: the same account for the computers of Google, with only that scope in its tokens
+                if (Core.Setup.GoogleParts.IsOn(settings.GoogleParts, Core.Setup.GoogleParts.Devices))
+                {
+                    if (_devices is null || _devices.KeyId != account.KeyId)
+                    {
+                        _devices = new Google.GmailTokens(_http, account, scope: Core.Setup.GoogleParts.DeviceScope);
+                    }
+
+                    devices = _devices;
+                }
             }
         }
 
         return new Google.GoogleConnection(_http, signIn.TokenAsync, () => signIn.SignedInAs, settings.GoogleParts, settings.GoogleDomain)
         {
             GmailToken = gmail is null ? null : gmail.TokenAsync,
+            DeviceToken = devices is null ? null : devices.TokenAsync,
         };
     }
 
     private Google.GmailTokens? _gmail;
+    private Google.GmailTokens? _devices;
 
     /// <summary>The wizard for Google (U41) with the Google Cloud CLI of this PC; never without a window.</summary>
     public Core.Setup.IGoogleSetupConnection? GoogleSetup() => _withoutWindow ? null : new Moss365.Connections.Google.GcloudSetup(Moss365.Connections.Google.GcloudSetup.ProcessAsync);

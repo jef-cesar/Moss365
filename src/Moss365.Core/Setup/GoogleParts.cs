@@ -2,8 +2,8 @@ using Moss365.Core.Localization;
 
 namespace Moss365.Core.Setup;
 
-/// <summary>A part of Google Workspace (U40): the only scope of its API can also write, so it is asked only for a
-/// tenant that turns the part on, although Moss365 only reads with it in G1.</summary>
+/// <summary>A part of Google Workspace (U40): a scope that not every tenant needs (it can also write, or belongs to an
+/// API of its own), asked only for a tenant that turns the part on.</summary>
 public sealed record GooglePart(string Key, IReadOnlyList<string> Scopes, params string[] Apis)
 {
     public string Name => Texts.T[$"setup.part.{Key}"];
@@ -30,6 +30,13 @@ public static class GoogleParts
     /// reach the mail of everyone, so it is asked only with this part on.</summary>
     public const string Vault = "google-vault";
 
+    /// <summary>The settings of the Admin console that matter for security (G4, Policy API of Cloud Identity), only read.</summary>
+    public const string Policies = "google-policies";
+
+    /// <summary>The devices of Google in the one device list (G4): phones, ChromeOS, and with the service account of the
+    /// part Gmail settings the computers with endpoint verification; only read.</summary>
+    public const string Devices = "google-devices";
+
     private const string Auth = "https://www.googleapis.com/auth/";
 
     /// <summary>
@@ -52,6 +59,15 @@ public static class GoogleParts
     /// <summary>The scopes the service account of the part Gmail settings gets in the domain-wide delegation (U34).</summary>
     public static IReadOnlyList<string> GmailScopes { get; } = new[] { Auth + "gmail.settings.basic", Auth + "gmail.settings.sharing" };
 
+    /// <summary>The scope of the devices with endpoint verification: Google only gives them to a service account with
+    /// domain-wide delegation, on behalf of an administrator.</summary>
+    public const string DeviceScope = Auth + "cloud-identity.devices.readonly";
+
+    /// <summary>What the domain-wide delegation of the service account needs: the Gmail scopes, and with the part Google
+    /// devices its scope.</summary>
+    public static IReadOnlyList<string> DelegationScopes(IEnumerable<string>? on)
+        => IsOn(on, Devices) ? GmailScopes.Append(DeviceScope).ToList() : GmailScopes;
+
     public static IReadOnlyList<GooglePart> All { get; } = new GooglePart[]
     {
         new(Licences, new[] { Auth + "apps.licensing" }, "licensing.googleapis.com"),
@@ -62,6 +78,8 @@ public static class GoogleParts
         new(DataTransfer, new[] { Auth + "admin.datatransfer" }, "admin.googleapis.com"),
         // Vault makes the export, Cloud Storage only gives its files
         new(Vault, new[] { Auth + "ediscovery", Auth + "devstorage.read_only" }, "vault.googleapis.com", "storage-api.googleapis.com"),
+        new(Policies, new[] { Auth + "cloud-identity.policies.readonly" }, "cloudidentity.googleapis.com"),
+        new(Devices, new[] { Auth + "admin.directory.device.mobile.readonly", Auth + "admin.directory.device.chromeos.readonly" }, "admin.googleapis.com", "cloudidentity.googleapis.com"),
     };
 
     /// <summary>The engine refuses a change of a Google part that is off (as U25), also when a plan was made by hand.</summary>

@@ -13,7 +13,7 @@ public sealed partial class ManagementState
 
     /// <summary>Everything to review in the current data, with when it is due.</summary>
     public IReadOnlyList<ReviewDue> AccessReviewsDue()
-        => AccessReviews.Due(AccessReviews.Subjects(Data, IsHistoric ? null : SecurityCheckResults), ReviewSettings(), DateTimeOffset.Now);
+        => AccessReviews.Due(AccessReviews.Subjects(Data, IsHistoric ? null : SecurityCheckResults, ReviewSettings()), ReviewSettings(), DateTimeOffset.Now);
 
     /// <summary>The reviewer or the interval of a subject (needs the role for managing).</summary>
     public void SaveReviewSetting(ReviewSetting setting)
@@ -42,7 +42,7 @@ public sealed partial class ManagementState
         ForgetKpiCounts();
         Log.Information("Toegangsreview afgerond: {Behouden} behouden, {Weg} te verwijderen", decisions.Count(d => d.Keep), decisions.Count(d => !d.Keep));
         Changed?.Invoke();
-        return AccessReviews.Removals(subject, decisions);
+        return AccessReviews.Removals(subject, decisions, GoogleGroupsFollow);
     }
 
     private void RefuseReviewChanges()

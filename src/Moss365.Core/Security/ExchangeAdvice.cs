@@ -126,24 +126,8 @@ public static class ExchangeAdvice
         var rows = new List<CheckRow>();
         foreach (var d in r.Domains.Where(d => !d.Microsoft))
         {
-            var (spfStatus, spf) = d.Spf.Count switch
-            {
-                0 => (CheckStatus.Problem, Texts.T["advice.spf.none"]),
-                > 1 => (CheckStatus.Problem, Texts.T["advice.spf.double"]),
-                _ when d.Spf[0].Contains("+all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Problem, Texts.T["advice.spf.all"]),
-                _ when d.Spf[0].Contains("?all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Attention, Texts.T["advice.spf.neutral"]),
-                _ when d.Spf[0].Contains("~all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Attention, Texts.T["advice.spf.soft"]),
-                _ => (CheckStatus.Ok, Texts.T["advice.spf.ok"]),
-            };
-            rows.Add(new CheckRow($"{d.Domain} (SPF)", spf + (d.Spf.Count == 1 ? $" ({d.Spf[0]})" : string.Empty), spfStatus));
-
-            var policy = d.Dmarc.Count == 1 ? Tag(d.Dmarc[0], "p") : null;
-            rows.Add(new CheckRow($"{d.Domain} (DMARC)", d.Dmarc.Count switch
-            {
-                0 => Texts.T["advice.dmarc.none"],
-                > 1 => Texts.T["advice.dmarc.double"],
-                _ => policy is "quarantine" or "reject" ? Texts.T.Format("advice.dmarc.ok", policy) : Texts.T["advice.dmarc.monitor"],
-            }, d.Dmarc.Count == 1 && policy is "quarantine" or "reject" ? CheckStatus.Ok : CheckStatus.Attention));
+            rows.Add(SpfRow(d.Domain, d.Spf));
+            rows.Add(DmarcRow(d.Domain, d.Dmarc));
 
             if (d.DkimEnabled != true)
             {
@@ -163,6 +147,34 @@ public static class ExchangeAdvice
         var shown = rows.Count(x => x.Status != CheckStatus.Ok);
         return new SecurityCheck("maildomeinen", title, rows.Select(x => x.Status).DefaultIfEmpty(CheckStatus.Ok).Max(),
             shown == 0 ? Texts.T["advice.domains.none"] : Texts.T.Format("code.security-checks.point-s-to-check", shown), rows);
+    }
+
+    /// <summary>The line for SPF of a domain: none, more than one, or how strict it ends (Exchange and Google, G4).</summary>
+    public static CheckRow SpfRow(string domain, IReadOnlyList<string> records)
+    {
+        var (status, text) = records.Count switch
+        {
+            0 => (CheckStatus.Problem, Texts.T["advice.spf.none"]),
+            > 1 => (CheckStatus.Problem, Texts.T["advice.spf.double"]),
+            _ when records[0].Contains("+all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Problem, Texts.T["advice.spf.all"]),
+            _ when records[0].Contains("?all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Attention, Texts.T["advice.spf.neutral"]),
+            _ when records[0].Contains("~all", StringComparison.OrdinalIgnoreCase) => (CheckStatus.Attention, Texts.T["advice.spf.soft"]),
+            _ => (CheckStatus.Ok, Texts.T["advice.spf.ok"]),
+        };
+        return new CheckRow($"{domain} (SPF)", text + (records.Count == 1 ? $" ({records[0]})" : string.Empty), status);
+    }
+
+    /// <summary>The line for DMARC of a domain: none, more than one, only watching, or refusing.</summary>
+    public static CheckRow DmarcRow(string domain, IReadOnlyList<string> records)
+    {
+        var policy = records.Count == 1 ? Tag(records[0], "p") : null;
+        var strict = policy is "quarantine" or "reject";
+        return new CheckRow($"{domain} (DMARC)", records.Count switch
+        {
+            0 => Texts.T["advice.dmarc.none"],
+            > 1 => Texts.T["advice.dmarc.double"],
+            _ => strict ? Texts.T.Format("advice.dmarc.ok", policy) : Texts.T["advice.dmarc.monitor"],
+        }, strict ? CheckStatus.Ok : CheckStatus.Attention);
     }
 
     /// <summary>A tag of a DMARC record (p=, sp=, rua=), in lower case; null when it is not there.</summary>

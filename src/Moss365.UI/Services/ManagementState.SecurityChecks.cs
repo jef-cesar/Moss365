@@ -1,3 +1,4 @@
+using Moss365.Core.Google;
 using Moss365.Core.Localization;
 using Moss365.Core.Security;
 using Moss365.Core.Setup;
@@ -137,6 +138,11 @@ public sealed partial class ManagementState
             });
         }
 
+        if (HasGoogle)
+        {
+            list.AddRange(GoogleSecurity.Keys.Select(k => (k, GoogleSecurity.Title(k))));
+        }
+
         if (HasAd)
         {
             list.AddRange(new[] { ("ad-beveiliging", Texts.T["security.check.ad-security"]), ("ad-groepen", Texts.T["security.check.ad-groups"]), ("gpo", Texts.T["security.check.group-policy-gpo"]) });
@@ -173,7 +179,7 @@ public sealed partial class ManagementState
                 "ad-beveiliging" => SecurityChecks.AdSecurity(await AdSecurityAsync(round, cancel), now),
                 "ad-groepen" => AdHardening.Groups(await AdSecurityAsync(round, cancel)),
                 "gpo" => SecurityChecks.Gpo(_factory?.Ad(EffectiveSettings, AdPassword) is { } a2 ? await a2.ReadGpoAsync(cancel) : null),
-                _ => SecurityCheck.Unknown(key, key, Texts.T["code.management-state-security-checks.unknown-check"]),
+                _ => await GoogleCheckAsync(key, withRules, round, now, cancel),
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -241,4 +247,6 @@ public sealed class SecurityCheckRound
     internal Task<AdSecurityReading?>? AdSecurity { get; set; }
 
     internal Task<ExchangeOrganisationReading?>? Exchange { get; set; }
+
+    internal Task<IReadOnlyList<GooglePolicy>?>? GooglePolicies { get; set; }
 }

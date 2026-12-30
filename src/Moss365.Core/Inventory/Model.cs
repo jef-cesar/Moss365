@@ -383,10 +383,16 @@ public sealed record GoogleGroup
     public string WhoCanJoin { get; init; } = string.Empty;
     public string WhoCanPost { get; init; } = string.Empty;
     public string WhoCanViewMembership { get; init; } = string.Empty;
+
+    /// <summary>Who may read the conversations (whoCanViewGroup, G4).</summary>
+    public string WhoCanView { get; init; } = string.Empty;
     public bool? AllowExternalMembers { get; init; }
 
     /// <summary>Anyone on the internet may join (ANYONE_CAN_JOIN).</summary>
     public bool AnyoneCanJoin => WhoCanJoin == "ANYONE_CAN_JOIN";
+
+    /// <summary>Anyone on the internet may read the conversations (ANYONE_CAN_VIEW).</summary>
+    public bool AnyoneCanView => WhoCanView == "ANYONE_CAN_VIEW";
 
     /// <summary>Anyone, also outside the organisation, may post to the group (ANYONE_CAN_POST).</summary>
     public bool AnyoneCanPost => WhoCanPost == "ANYONE_CAN_POST";

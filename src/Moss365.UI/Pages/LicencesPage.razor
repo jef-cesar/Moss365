@@ -10,14 +10,20 @@
     @T["licences.fill-in-the-price-per"]
 </p>
 
-@if (State.Data.Licences.Count == 0)
+@if (State.HasGoogle && State.Data.GoogleLicences.Count == 0)
 {
-    <div class="kb-melding">@T["licences.no-licence-data-loaded-load"]</div>
+    <div class="kb-melding">@T[State.GoogleParts.Contains(Moss365.Core.Setup.GoogleParts.Licences) ? "licences.google.not-read" : "licences.google.part-off"]</div>
+}
+@if (State.Data.Licences.Count == 0 && State.Data.GoogleLicences.Count == 0)
+{
+    @if (State.HasMicrosoft365) { <div class="kb-melding">@T["licences.no-licence-data-loaded-load"]</div> }
 }
 else
 {
+    @if (State.Data.Licences.Count > 0)
+    {
     <section class="kb-kaart">
-        <h2>@T["licences.subscriptions"]</h2>
+        <h2>@T["licences.subscriptions"] <PlatformLabel Platform="Platform.EntraId" /></h2>
         <table class="kb-tabel">
             <thead><tr><th>@T["licences.licence"]</th><th class="kb-getal">@T["licences.in-use"]</th><th class="kb-getal">@T["licences.total"]</th><th class="kb-getal">@T["licences.free"]</th><th>@T["licences.price-per-month"]</th><th class="kb-getal">@T["licences.cost-per-month"]</th></tr></thead>
             <tbody>
@@ -35,6 +41,32 @@ else
             <tfoot><tr><th colspan="5">@T["licences.total-per-month-paid-licences"]</th><th class="kb-getal">@Money(State.Data.Licences.Sum(l => LicenceAnalysis.PriceOf(State.Config, l.SkuPartNumber) * l.Total))</th></tr></tfoot>
         </table>
     </section>
+    }
+
+    @if (State.Data.GoogleLicences.Count > 0)
+    {
+        var skus = LicenceAnalysis.GoogleSkus(State.Data);
+        <section class="kb-kaart" id="google-licenties">
+            <h2>@T["licences.subscriptions"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
+            <p class="kb-zacht">@T["licences.google.help"]</p>
+            <table class="kb-tabel">
+                <thead><tr><th>@T["licences.licence"]</th><th class="kb-getal">@T["licences.in-use"]</th><th>@T["licences.price-per-month"]</th><th class="kb-getal">@T["licences.cost-per-month"]</th></tr></thead>
+                <tbody>
+                    @foreach (var (sku, skuName, assigned) in skus)
+                    {
+                        <tr>
+                            <td>@skuName <span class="kb-zacht">@sku</span></td>
+                            <td class="kb-getal">@assigned</td>
+                            <td><input class="kb-invoer kb-smal" type="number" min="0" step="0.01" value="@Price(sku)" aria-label="@T.Format("licences.price-of", skuName)"
+                                       disabled="@(!State.Can(Permission.Settings))" @onchange="e => SetPrice(sku, e.Value)" /></td>
+                            <td class="kb-getal">@Money(LicenceAnalysis.PriceOf(State.Config, sku) * assigned)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><th colspan="3">@T["licences.google.total"]</th><th class="kb-getal">@Money(skus.Sum(s => LicenceAnalysis.PriceOf(State.Config, s.SkuId) * s.Assigned))</th></tr></tfoot>
+            </table>
+        </section>
+    }
 
     <div class="kb-kolommen">
         <section class="kb-kaart">
@@ -64,9 +96,9 @@ else
                     var key = Key(w);
                     <tr>
                         <td><input type="checkbox" checked="@chosen.Contains(key)" aria-label="@w.Person.Name" @onchange="e => Toggle(key, e.Value is true)" /></td>
-                        <td><a href="@Searcher.Link(w.Person)">@w.Person.Name</a> <span class="kb-label">@w.KindText</span></td>
+                        <td><a href="@Searcher.Link(w.Person)">@w.Person.Name</a> <span class="kb-label">@w.KindText</span> @if (State.HasGoogle) { <PlatformLabel Platform="w.Platform" /> }</td>
                         <td class="kb-zacht">@w.Reason</td>
-                        <td>@string.Join(", ", w.Skus)</td>
+                        <td>@string.Join(", ", w.Names)</td>
                         <td class="kb-getal">@Money(w.Skus.Sum(s => LicenceAnalysis.PriceOf(State.Config, s)))</td>
                     </tr>
                 }
@@ -118,7 +150,7 @@ else
 
     private IReadOnlyList<ProfileLicenceRow> ByProfile => LicenceAnalysis.ByProfile(State.Data, State.Config, State.ProfileAssignments());
 
-    private static string Key(WastedLicence w) => $"{w.Person.Key}|{w.Kind}";
+    private static string Key(WastedLicence w) => $"{w.Person.Key}|{w.Kind}|{w.Platform}";
 
     private string Name(string sku) => State.Config.Licences.FirstOrDefault(l => string.Equals(l.Sku, sku, StringComparison.OrdinalIgnoreCase))?.Name ?? string.Empty;
 

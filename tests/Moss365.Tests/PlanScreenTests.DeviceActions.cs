@@ -120,7 +120,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Eén lijst over AD, Entra en Intune", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
 
         cut.Find("#een-lijst button[aria-label='LAPTOP-1 openen']").Click();
         Assert.Contains("Latitude 5440", cut.Find("#toestel").TextContent, StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public sealed partial class PlanScreenTests
         _factory.AppRoles = new[] { "Moss365.Helpdesk" };
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Eén lijst over AD, Entra en Intune", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
 
         cut.Find("#een-lijst button[aria-label='LAPTOP-1 openen']").Click();
         Assert.Contains(cut.FindAll("#toestel button"), b => b.TextContent == "Herstarten");
@@ -246,7 +246,8 @@ public sealed partial class PlanScreenTests
         Assert.Equal("True", tables[DeviceSnapshot.AdTable][0]["Stale"]);
         Assert.Equal("False", tables[DeviceSnapshot.EntraTable][0]["Stale"]);
         Assert.DoesNotContain(tables.Values.SelectMany(t => t).SelectMany(r => r.Values), v => v.Contains(now.ToString("HH:mm:ss"), StringComparison.Ordinal)); // no moment of last seen
-        var (ad, entra, intune) = DeviceSnapshot.Read(tables, now);
+        var (ad, entra, intune, google) = DeviceSnapshot.Read(tables, now);
+        Assert.Null(google); // not read: not an empty list
         Assert.Null(Assert.Single(ad!).LastLogon); // not seen for 90 days
         Assert.Equal(now, Assert.Single(entra!).LastSignIn);
         Assert.Equal((true, "SN-1", "company"), (Assert.Single(intune!).Encrypted, intune![0].Serial, intune[0].Ownership));

@@ -89,6 +89,17 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             probes.Add((Texts.T["setup.part.google-vault"], $"{Vault}/matters?pageSize=1", "vault.googleapis.com"));
         }
 
+        if (PartOn(Core.Setup.GoogleParts.Policies))
+        {
+            probes.Add((Texts.T["setup.part.google-policies"], $"{CloudIdentity}/policies?pageSize=1", "cloudidentity.googleapis.com"));
+        }
+
+        if (PartOn(Core.Setup.GoogleParts.Devices))
+        {
+            probes.Add((Texts.T["google.read.mobile"], $"{Directory}/customer/my_customer/devices/mobile?maxResults=1", "admin.googleapis.com"));
+            probes.Add((Texts.T["google.read.chromeos"], $"{Directory}/customer/my_customer/devices/chromeos?maxResults=1", "admin.googleapis.com"));
+        }
+
         foreach (var (name, url, api) in probes)
         {
             try
@@ -125,6 +136,25 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
                 {
                     checks.Add(new GoogleCheck(name, false, ex.Message));
                 }
+            }
+        }
+
+        // G4, part Google devices: the computers with endpoint verification, through the same service account
+        if (PartOn(Core.Setup.GoogleParts.Devices) && DeviceToken is { } deviceTokens && SignedInAs is { Length: > 0 } onBehalfOf)
+        {
+            var name = Texts.T["google.read.computers"];
+            try
+            {
+                await SendAsync(HttpMethod.Get, $"{CloudIdentity}/devices?customer={Uri.EscapeDataString("customers/my_customer")}&view=USER_ASSIGNED_DEVICES&pageSize=1", null, cancel, c => deviceTokens(onBehalfOf, c));
+                checks.Add(new GoogleCheck(name, true));
+            }
+            catch (GoogleError ex)
+            {
+                checks.Add(new GoogleCheck(name, false, Advice(ex, "cloudidentity.googleapis.com")));
+            }
+            catch (InvalidOperationException ex)
+            {
+                checks.Add(new GoogleCheck(name, false, ex.Message));
             }
         }
 
@@ -273,6 +303,7 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
         WhoCanJoin = S(s, "whoCanJoin"),
         WhoCanPost = S(s, "whoCanPostMessage"),
         WhoCanViewMembership = S(s, "whoCanViewMembership"),
+        WhoCanView = S(s, "whoCanViewGroup"),
         // A text "true" or "false" in this API
         AllowExternalMembers = S(s, "allowExternalMembers") is { Length: > 0 } x ? string.Equals(x, "true", StringComparison.OrdinalIgnoreCase) : null,
     };
@@ -351,13 +382,14 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             : p.TryGetProperty("multiValue", out var m) && m.ValueKind == JsonValueKind.Array ? string.Join(", ", m.EnumerateArray().Select(x => x.GetString())) : null));
 
     /// <summary>All items of a list across its pages (at most <paramref name="max"/>).</summary>
-    internal async Task<List<JsonElement>> AllAsync(string url, string property, CancellationToken cancel, int max = int.MaxValue)
+    internal async Task<List<JsonElement>> AllAsync(string url, string property, CancellationToken cancel, int max = int.MaxValue,
+        Func<CancellationToken, Task<string>>? token = null)
     {
         var output = new List<JsonElement>();
         string? page = null;
         do
         {
-            var answer = await GetAsync(page is null ? url : $"{url}&pageToken={Uri.EscapeDataString(page)}", cancel);
+            var answer = await SendAsync(HttpMethod.Get, page is null ? url : $"{url}&pageToken={Uri.EscapeDataString(page)}", null, cancel, token);
             output.AddRange(Items(answer, property));
             page = answer.TryGetProperty("nextPageToken", out var next) ? next.GetString() : null;
         }

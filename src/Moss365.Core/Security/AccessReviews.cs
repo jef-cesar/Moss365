@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Moss365.Core.Analysis;
 using Moss365.Core.Changes;
+using Moss365.Core.Google;
 using Moss365.Core.Inventory;
 using Moss365.Core.Localization;
 using Moss365.Core.Storage;
@@ -18,6 +19,12 @@ public enum ReviewKind
 
     /// <summary>The permissions of an app (from the last check of app permissions).</summary>
     AppPermission,
+
+    /// <summary>An admin role of Google Workspace (G4).</summary>
+    GoogleRole,
+
+    /// <summary>A group of Google Workspace (G4): open to people from outside, or chosen by hand.</summary>
+    GoogleGroup,
 }
 
 /// <summary>The access reviews in a period, for the period report and the standards (R20): how many subjects were
@@ -37,6 +44,11 @@ public sealed record ReviewMember(string Key, string Name, string Detail);
 public sealed record ReviewSubject(ReviewKind Kind, string Key, string Name, IReadOnlyList<ReviewMember> Members, string DefaultReviewer = "")
 {
     public string Id => AccessReviews.SubjectId(Kind, Key);
+
+    /// <summary>The members are read when the review opens (a Google group, G4): until then only their number is known.</summary>
+    public int? MembersToRead { get; init; }
+
+    public int Count => MembersToRead ?? Members.Count;
 }
 
 /// <summary>The reviewer, the interval and the last review of one subject (document <see cref="AccessReviews.Document"/>).</summary>
@@ -95,9 +107,10 @@ public static class AccessReviews
     /// <summary>
     /// Everything to review in the data: privileged AD groups and admin roles with members, Entra groups that hold an
     /// admin role, shared mailboxes with FullAccess or SendAs, and, from the last check of app permissions, the apps
-    /// with broad permissions or consents.
+    /// with broad permissions or consents. Of Google Workspace (G4) the admin roles, and the groups that take members from
+    /// outside or were chosen (they have a setting).
     /// </summary>
-    public static IReadOnlyList<ReviewSubject> Subjects(InventoryData d, IReadOnlyDictionary<string, SecurityCheck>? checks = null)
+    public static IReadOnlyList<ReviewSubject> Subjects(InventoryData d, IReadOnlyDictionary<string, SecurityCheck>? checks = null, IReadOnlyList<ReviewSetting>? settings = null)
     {
         var output = new List<ReviewSubject>();
         var usersByDn = d.AdUsers.GroupBy(u => u.DistinguishedName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -152,8 +165,32 @@ public static class AccessReviews
                     .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList()));
         }
 
+        var google = d.GoogleUsers.GroupBy(u => u.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var role in d.GoogleRoles.GroupBy(r => r.Role, StringComparer.OrdinalIgnoreCase))
+        {
+            output.Add(new ReviewSubject(ReviewKind.GoogleRole, role.Key, role.Key,
+                role.DistinctBy(r => $"{r.UserId}|{r.Scope}", StringComparer.OrdinalIgnoreCase)
+                    .Select(r => new ReviewMember($"{r.UserId}|{r.Scope}", google.GetValueOrDefault(r.UserId) is { Name.Length: > 0 } u ? u.Name : r.UserId,
+                        (google.GetValueOrDefault(r.UserId)?.PrimaryEmail ?? string.Empty) + (r.Scope == "CUSTOMER" ? string.Empty : $" ({r.Scope})")))
+                    .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList()));
+        }
+
+        var asked = (settings ?? Array.Empty<ReviewSetting>()).Select(s => s.Subject).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in d.GoogleGroups.Where(g => g.AllowExternalMembers == true || g.AnyoneCanJoin || asked.Contains(SubjectId(ReviewKind.GoogleGroup, g.Email))))
+        {
+            output.Add(new ReviewSubject(ReviewKind.GoogleGroup, g.Email, g.Name.Length > 0 ? $"{g.Name} ({g.Email})" : g.Email, Array.Empty<ReviewMember>()) { MembersToRead = g.CountMembers });
+        }
+
         return output.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    /// <summary>A Google group with its members as read now (G4): the address, and the role when it is more than a member.</summary>
+    public static ReviewSubject WithMembers(ReviewSubject subject, IReadOnlyList<GoogleMember> members)
+        => subject with
+        {
+            MembersToRead = null,
+            Members = members.Select(m => new ReviewMember(m.Email, m.Email, GoogleGroupPlans.Name(m.Role))).ToList(),
+        };
 
     /// <summary>When each subject is due: never reviewed is due now; overdue when the interval has passed.</summary>
     public static IReadOnlyList<ReviewDue> Due(IReadOnlyList<ReviewSubject> subjects, IReadOnlyList<ReviewSetting> settings, DateTimeOffset now)
@@ -178,6 +215,11 @@ public static class AccessReviews
     /// </summary>
     public static IReadOnlyList<LogEntry> LogLines(ReviewSubject s, IReadOnlyCollection<ReviewDecision> decisions, string user, string reviewer, DateTimeOffset now)
     {
+        if (s.MembersToRead is > 0)
+        {
+            throw new InvalidOperationException(Texts.T["access-reviews.members-first"]);
+        }
+
         var byKey = decisions.GroupBy(x => x.MemberKey, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Keep, StringComparer.OrdinalIgnoreCase);
         if (s.Members.Any(m => !byKey.ContainsKey(m.Key)))
         {
@@ -199,9 +241,10 @@ public static class AccessReviews
 
     /// <summary>
     /// The plan that removes what was not kept: members of an AD group and permissions on a mailbox. Members of an
-    /// admin role are an error with the way to do it in Entra.
+    /// admin role are an error with the way to do it in Entra or in the Admin console of Google. A Google group that
+    /// follows another platform (<paramref name="googleFollows"/>, U33) changes there.
     /// </summary>
-    public static PlanOutcome Removals(ReviewSubject s, IEnumerable<ReviewDecision> decisions)
+    public static PlanOutcome Removals(ReviewSubject s, IEnumerable<ReviewDecision> decisions, Platform? googleFollows = null)
     {
         var remove = decisions.Where(x => !x.Keep).Select(x => x.MemberKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var plan = new List<Change>();
@@ -232,6 +275,16 @@ public static class AccessReviews
                         Parameters = new(StringComparer.OrdinalIgnoreCase) { ["Recht"] = parts[0], ["Trustee"] = parts.Length > 1 ? parts[1] : m.Name },
                         Description = Texts.T.Format("access-reviews.remove-permission", m.Detail, m.Name),
                     });
+                    break;
+                case ReviewKind.GoogleGroup:
+                    // The role goes along, so that undoing gives it back
+                    var role = GoogleGroupPlans.Roles.FirstOrDefault(r => GoogleGroupPlans.Name(r) == m.Detail) ?? GoogleGroupPlans.Member;
+                    var removal = GoogleGroupPlans.RemoveMember(new GoogleGroup { Email = s.Key, Name = s.Name }, new GoogleMember(m.Key, role, "USER"), null, googleFollows);
+                    plan.AddRange(removal.Plan);
+                    errors.AddRange(removal.Errors.Where(e => !errors.Contains(e)));
+                    break;
+                case ReviewKind.GoogleRole:
+                    errors.Add(Texts.T.Format("access-reviews.role-in-google", m.Name, s.Name));
                     break;
                 case ReviewKind.EntraGroup:
                     errors.Add(Texts.T.Format("access-reviews.group-in-entra", m.Name, s.Name));

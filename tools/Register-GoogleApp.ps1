@@ -86,7 +86,7 @@ else {
 }
 
 # 2. The APIs
-$apis = @('admin.googleapis.com', 'licensing.googleapis.com', 'groupssettings.googleapis.com', 'alertcenter.googleapis.com', 'gmail.googleapis.com', 'vault.googleapis.com', 'storage-api.googleapis.com')
+$apis = @('admin.googleapis.com', 'licensing.googleapis.com', 'groupssettings.googleapis.com', 'alertcenter.googleapis.com', 'gmail.googleapis.com', 'vault.googleapis.com', 'storage-api.googleapis.com', 'cloudidentity.googleapis.com')
 Invoke-Gcloud (@('services', 'enable') + $apis + @("--project=$ProjectId")) | Out-Null
 Write-Host "APIs turned on: $($apis -join ', ')."
 
@@ -123,4 +123,5 @@ if ($Gmail) {
     Write-Host '  Security, API controls, Domain-wide delegation: https://admin.google.com/ac/owl/domainwidedelegation'
     Write-Host "  Client ID: $clientId"
     Write-Host '  Scopes: https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing'
+    Write-Host '  With the part Google devices also: https://www.googleapis.com/auth/cloud-identity.devices.readonly'
 }

@@ -98,7 +98,7 @@
 
     private string ClientLink => Project.Length > 0 ? GoogleSetup.ClientUrl(Project) : "https://console.cloud.google.com/apis/credentials";
 
-    private static string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.GmailScopes);
+    private string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.DelegationScopes(State.GoogleParts));
 
     private string? DelegationClientId => State.GmailKey?.ClientId ?? State.GoogleCloud?.ServiceAccountClientId;
 

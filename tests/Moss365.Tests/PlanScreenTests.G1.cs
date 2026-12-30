@@ -12,7 +12,7 @@ namespace Moss365.Tests;
 /// <summary>G1: Google Workspace is read in its own lane, becomes a snapshot and is linked to the persons.</summary>
 public sealed partial class PlanScreenTests
 {
-    private sealed class FakeGoogleConnection(GoogleData data) : IGoogleConnection, IExecutor
+    private sealed partial class FakeGoogleConnection(GoogleData data) : IGoogleConnection, IExecutor
     {
         public int Reads { get; private set; }
 

@@ -9,15 +9,16 @@ public sealed partial class ManagementState
     private IReadOnlyList<AdComputer>? _adComputers;
     private IReadOnlyList<IntuneDevice>? _intuneDevices;
     private IReadOnlyList<EntraDevice>? _entraDevices;
+    private IReadOnlyList<GoogleDevice>? _googleDevices;
 
     // The devices on a date in the past (R17): from the snapshot shown, kept while that one is shown
-    private (long Snapshot, (IReadOnlyList<AdComputer>? Ad, IReadOnlyList<EntraDevice>? Entra, IReadOnlyList<IntuneDevice>? Intune) Devices)? _devicesAt;
+    private (long Snapshot, (IReadOnlyList<AdComputer>? Ad, IReadOnlyList<EntraDevice>? Entra, IReadOnlyList<IntuneDevice>? Intune, IReadOnlyList<GoogleDevice>? Google) Devices)? _devicesAt;
 
-    private (IReadOnlyList<AdComputer>? Ad, IReadOnlyList<EntraDevice>? Entra, IReadOnlyList<IntuneDevice>? Intune) HistoricDevices()
+    private (IReadOnlyList<AdComputer>? Ad, IReadOnlyList<EntraDevice>? Entra, IReadOnlyList<IntuneDevice>? Intune, IReadOnlyList<GoogleDevice>? Google) HistoricDevices()
     {
         if (AsOf is not { } s)
         {
-            return (null, null, null);
+            return (null, null, null, null);
         }
 
         if (_devicesAt is not { } kept || kept.Snapshot != s.Id)
@@ -36,8 +37,11 @@ public sealed partial class ManagementState
 
     public IReadOnlyList<EntraDevice>? EntraDevices => IsHistoric ? HistoricDevices().Entra : _entraDevices;
 
-    /// <summary>One list over AD, Entra and Intune (R17), from what was read (on the date shown, in the past).</summary>
-    public IReadOnlyList<DeviceRecord> DeviceList => DeviceAnalysis.Combine(AdComputers, EntraDevices, IntuneDevices, AsOf?.Time ?? DateTimeOffset.Now);
+    /// <summary>The devices of Google Workspace (G4), only read, with the part for it.</summary>
+    public IReadOnlyList<GoogleDevice>? GoogleDevices => IsHistoric ? HistoricDevices().Google : _googleDevices;
+
+    /// <summary>One list over AD, Entra, Intune (R17) and Google (G4), from what was read (on the date shown, in the past).</summary>
+    public IReadOnlyList<DeviceRecord> DeviceList => DeviceAnalysis.Combine(AdComputers, EntraDevices, IntuneDevices, AsOf?.Time ?? DateTimeOffset.Now, google: GoogleDevices);
 
     private ComplianceReading? _compliance;
 
@@ -145,6 +149,30 @@ public sealed partial class ManagementState
             }
         }
 
+        if (HasGoogle && _factory?.Google(EffectiveSettings) is { } google)
+        {
+            if (!Core.Setup.GoogleParts.IsOn(GoogleParts, Core.Setup.GoogleParts.Devices))
+            {
+                notes.Add(Texts.T["devices.google.part-off"]);
+            }
+            else
+            {
+                try
+                {
+                    var reading = await google.ReadDevicesAsync(null, cancel);
+                    _googleDevices = reading?.Devices ?? _googleDevices;
+                    if (reading?.Note is { } googleNote)
+                    {
+                        notes.Add(googleNote);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    notes.Add(Texts.T.Format("devices.google.not-read", ex.Message));
+                }
+            }
+        }
+
         DevicesNote = notes.Count == 0 ? null : string.Join(" ", notes);
         KeepDevices();
         Changed?.Invoke();
@@ -154,7 +182,7 @@ public sealed partial class ManagementState
     /// the trend on the overview.</summary>
     private void KeepDevices()
     {
-        var tables = DeviceSnapshot.Tables(_adComputers, _entraDevices, _intuneDevices, DateTimeOffset.Now);
+        var tables = DeviceSnapshot.Tables(_adComputers, _entraDevices, _intuneDevices, DateTimeOffset.Now, _googleDevices);
         if (tables.Count == 0)
         {
             return;

@@ -505,6 +505,7 @@ public static class InventoryLoader
         WhoCanJoin = K(r, "WhoCanJoin"),
         WhoCanPost = K(r, "WhoCanPostMessage"),
         WhoCanViewMembership = K(r, "WhoCanViewMembership"),
+        WhoCanView = K(r, "WhoCanViewGroup"),
         AllowExternalMembers = K(r, "AllowExternalMembers").Length > 0 ? B(r, "AllowExternalMembers") : null,
     };
 

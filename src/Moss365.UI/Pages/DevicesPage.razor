@@ -101,7 +101,24 @@
     <ComplianceCard />
 }
 
-@if (State.AdComputers is not null || State.IntuneDevices is not null || State.EntraDevices is not null)
+@if (State.GoogleDevices is { } googleDevices)
+{
+    <section class="kb-kaart" id="google-toestellen">
+        <h2>@T.Format("devices.google", googleDevices.Count) <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
+        <p class="kb-zacht">@T["devices.google.help"]</p>
+        <table class="kb-tabel">
+            <thead><tr><th>@T["devices.google.kind"]</th><th>@T["plan.system"]</th><th class="kb-getal">@T["suggestions-panel.number"]</th><th class="kb-getal">@T["devices.google.in-use"]</th></tr></thead>
+            <tbody>
+                @foreach (var g in googleDevices.GroupBy(d => (d.Kind, d.OperatingSystem)).OrderByDescending(g => g.Count()))
+                {
+                    <tr><td>@T[$"devices.google.kind.{g.Key.Kind}"]</td><td>@g.Key.OperatingSystem</td><td class="kb-getal">@g.Count()</td><td class="kb-getal">@g.Count(d => d.InUse)</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+@if (State.AdComputers is not null || State.IntuneDevices is not null || State.EntraDevices is not null || State.GoogleDevices is not null)
 {
     var list = State.DeviceList;
     <section class="kb-kaart" id="een-lijst">
@@ -119,7 +136,7 @@
             }
         </div>
         <table class="kb-tabel">
-            <thead><tr><th>@T["keys.device"]</th><th>@T["devices.col.ad"]</th><th>@T["devices.col.entra"]</th><th>@T["devices.col.intune"]</th><th>@T["keys.last-seen"]</th><th>@T["devices.col.points"]</th></tr></thead>
+            <thead><tr><th>@T["keys.device"]</th><th>@T["devices.col.ad"]</th><th>@T["devices.col.entra"]</th><th>@T["devices.col.intune"]</th>@if (State.HasGoogle) { <th>@T["devices.col.google"]</th> }<th>@T["keys.last-seen"]</th><th>@T["devices.col.points"]</th></tr></thead>
             <tbody>
                 @foreach (var r in list.Where(r => finding is null || r.Findings.Contains(finding)).Take(200))
                 {
@@ -128,6 +145,7 @@
                         <td>@(r.Ad is null ? string.Empty : r.Ad.Enabled ? "✓" : T["device.disabled"])</td>
                         <td>@(r.Entra is null ? string.Empty : TrustText(r.Entra.TrustType))</td>
                         <td>@(r.Intune?.Compliance ?? string.Empty)</td>
+                        @if (State.HasGoogle) { <td>@(r.Google?.Status ?? string.Empty)</td> }
                         <td>@(r.LastSeen?.LocalDateTime.ToString("dd/MM/yyyy") ?? T["word.never"])</td>
                         <td>@string.Join(", ", r.Findings.Select(FindingText))</td>
                     </tr>
@@ -162,6 +180,23 @@
                 @if (sel.Entra is { } e)
                 {
                     <tr><th>@T["devices.col.entra"]</th><td>@TrustText(e.TrustType) · @(e.LastSignIn?.LocalDateTime.ToString("dd/MM/yyyy") ?? T["word.never"])</td></tr>
+                }
+                @if (sel.Google is { } gd)
+                {
+                    <tr><th>@T["devices.col.google"]</th><td>@T[$"devices.google.kind.{gd.Kind}"] · @gd.Status · @(gd.LastSync?.LocalDateTime.ToString("dd/MM/yyyy") ?? T["word.never"])</td></tr>
+                    @if (sel.Intune is null)
+                    {
+                        <tr><th>@T["sign-in-list.user"]</th><td>@gd.Owner</td></tr>
+                        <tr><th>@T["plan.system"]</th><td>@gd.OperatingSystem @gd.Version</td></tr>
+                        <tr><th>@T["device.info.ownership"]</th><td>@(gd.Company is null ? T["word.unknown"] : gd.Company.Value ? T["device.info.company"] : T["device.info.personal"])</td></tr>
+                        <tr><th>@T["device.info.model"]</th><td>@gd.Model</td></tr>
+                        <tr><th>@T["device.info.serial"]</th><td>@gd.Serial</td></tr>
+                        <tr><th>@T["device.info.encrypted"]</th><td>@(gd.Encrypted is null ? T["word.unknown"] : gd.Encrypted.Value ? T["device.info.yes"] : T["device.info.no"])</td></tr>
+                    }
+                    @if (gd.UpdatesUntil is { } updates)
+                    {
+                        <tr><th>@T["devices.google.updates-until"]</th><td>@updates.ToString("d", T.Culture)</td></tr>
+                    }
                 }
             </tbody>
         </table>

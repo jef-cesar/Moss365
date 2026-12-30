@@ -1,8 +1,9 @@
 # Google Workspace in Moss365
 
 Google Workspace is the third system a tenant can have, next to Active Directory and Microsoft 365. You turn it on on
-the page Tenants (G0). From G1 on, Moss365 reads it, and from G2 on it changes it, always as a plan. The plan for
-onboarding and offboarding over all platforms, security and costs is chapter 15 of the [roadmap](roadmap-1.0.md).
+the page Tenants (G0). From G1 on, Moss365 reads it, and from G2 on it changes it, always as a plan. Since G4 it is in
+the security checks, the devices, the licences and the access reviews too. The steps are in chapter 15 of the
+[roadmap](roadmap-1.0.md).
 
 ## Your own Google project (U35)
 
@@ -84,8 +85,8 @@ base permissions of Microsoft 365; after the update to 0.42.0 Google asks the co
 | `admin.directory.rolemanagement.readonly` | Admin roles of users, for the whole organisation or one organisational unit (only read) |
 | `admin.reports.audit.readonly` | The sign-in and admin logs (only read) |
 
-Licences, group settings, the alerts, the Gmail settings, the data transfer and Vault are each a **part** of Google on
-*Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
+Licences, group settings, the alerts, the Gmail settings, the data transfer, Vault, the settings of the admin console and
+the devices are each a **part** of Google on *Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
 Google again, with the new consent.
 
 | Part | Scope | API |
@@ -96,6 +97,8 @@ Google again, with the new consent.
 | Gmail settings | `gmail.settings.basic`, `gmail.settings.sharing`, for the service account only | `gmail.googleapis.com` |
 | Google data transfer | `admin.datatransfer` | `admin.googleapis.com` |
 | Google Vault | `ediscovery`, `devstorage.read_only` | `vault.googleapis.com`, `storage-api.googleapis.com` |
+| Google settings (G4) | `cloud-identity.policies.readonly` | `cloudidentity.googleapis.com` |
+| Google devices (G4) | `admin.directory.device.mobile.readonly`, `admin.directory.device.chromeos.readonly`; for the service account also `cloud-identity.devices.readonly` | `admin.googleapis.com`, `cloudidentity.googleapis.com` |
 
 The script turns all these APIs on; an API that is on gives no right by itself.
 
@@ -186,6 +189,42 @@ plan.
    mailbox comes as several files, and Google may pack them in a ZIP file.
 4. A plan then removes the export and its matter from Vault. The mailbox itself stays as it is.
 
+## Security, devices, licences and reviews (G4)
+
+**The checks** are on *Beveiligingscontroles*, next to those of AD and Microsoft 365: they count in the hardening score,
+the overview, the board summary and the standards (NIS2 and CIS). Each has its explanation behind the ⓘ and links to the
+help of Google. A check that could not look says *onbekend* with the reason (a part that is off, no answer, a missing
+licence); it never says *in orde* about what it did not see.
+
+| Check | Read from | Solving |
+| --- | --- | --- |
+| 2-Step Verification: who has none (an administrator first), and for whom it is not enforced | The users | In the admin console: Google lets no program change it |
+| Administrators: fewer than two or more than four super administrators, not used for 90 days, suspended with the role still there | The users and roles | In the admin console, or through an access review |
+| Apps with access to all mail or files, or to the administration | The log of 180 days | A plan per app that takes its access back (cannot be undone) |
+| Groups anyone can join or read, groups with members from outside; sharing in Drive | The parts *Google group settings* and *Google settings* | A plan that closes the groups; Drive in the admin console |
+| Forwarding outside | The log of 180 days; with the part *Gmail settings* the mailboxes in it, or every mailbox when you ask (slow), filters included | A plan per mailbox, with undo |
+| Settings of the admin console per organisational unit: enforcing 2-Step Verification and its methods, less secure apps, recovery of super administrators, passwords, access of apps, automatic forwarding, forged senders | The part *Google settings*; the account that signs in must be a super administrator | In the admin console: Google lets no program change them |
+| SPF, DKIM and DMARC per domain | DNS, from this PC | At the DNS provider. Google has no API for DKIM: only its usual name `google._domainkey` can be looked up |
+| Open alerts of the last 30 days | The part *Google alerts* | In the admin console |
+| Context-aware access: whether the edition has it, and whom it refused | The licences and the log | Google does not tell a program which apps it guards: without a refusal the answer is *onbekend* |
+
+Reading where the mail of someone goes is in the access log. The alerts of the snapshots (*Meldingen*) also show a new
+admin role in Google and a suspended account that is active again.
+
+**The devices** (part *Google devices*) are in the one list of *Toestellen*: phones and tablets, devices with ChromeOS,
+and, with the service account of the part Gmail settings, computers with endpoint verification. A device that is in Intune
+too is joined by its serial number. Marked are a device that was tampered with and a ChromeOS device that gets no more
+updates. Moss365 only reads them; every read is a snapshot, without the moment a device was last seen.
+
+**The licences** (part *Google licences*) are on *Licenties en kosten*: fill in the price per month, and the costs per
+department and division count both platforms. A suspended account costs as much as an active one, so it is in the list of
+licences that bring nothing, as is an account not used for 90 days; removing is a plan. Google does not say how many
+licences were bought.
+
+**The access reviews** have the admin roles of Google and the groups that are open to outside; any other group can be
+added. The members are read when the review opens. Removing someone from a group is a plan; an admin role is changed in
+the admin console.
+
 ## Gmail settings (part, U34)
 
 Google only lets an administrator change the Gmail settings of someone else through a **service account with
@@ -206,7 +245,9 @@ Reading them goes to the access log.
 2. **The domain-wide delegation.** As a super administrator in the admin console of Google: Security, API controls,
    Domain-wide delegation, *Add new*: the client id, with the scopes
    `https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing`.
-   Moss365 never asks for more than these two.
+   Moss365 never asks for more than these two. With the part Google devices (G4) one more is needed, for the computers
+   with endpoint verification: `https://www.googleapis.com/auth/cloud-identity.devices.readonly`. *Verbindingen* and
+   *Inrichten* show the scopes to copy for the parts that are on.
 3. **The key in Moss365.** Turn on the part Gmail settings on *Verbindingen* and choose the JSON file under *Serviceaccount
    voor Gmail*. Moss365 keeps the key in the tenant database, encrypted with your Windows account, and never shows or
    logs it; delete the file afterwards. *Vervangen* takes a new key, *Verwijderen* removes it.

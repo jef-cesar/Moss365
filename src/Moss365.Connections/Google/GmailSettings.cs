@@ -39,7 +39,7 @@ public sealed partial class GoogleConnection
                 S(vacation, "responseBodyPlainText") is { Length: > 0 } plain ? plain : S(vacation, "responseBodyHtml"), B(vacation, "restrictToDomain"),
                 Ms(vacation, "startTime"), Ms(vacation, "endTime")),
             Items(delegates, "delegates").Select(d => S(d, "delegateEmail")).Where(d => d.Length > 0).ToList(),
-            Items(filters, "filter").Select(f => GmailPlans.Filter(S(f, "id"), f.TryGetProperty("criteria", out var c) ? c : default, f.TryGetProperty("action", out var a) ? a : default)).ToList(),
+            Items(filters, "filter").Select(ToFilter).ToList(),
             S(sendAs, "signature"),
             Items(addresses, "forwardingAddresses").Where(a => S(a, "verificationStatus") == "accepted").Select(a => S(a, "forwardingEmail")).ToList());
     }
