@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Moss365.UI.Services;
 using Xunit;
 
@@ -13,7 +12,6 @@ public sealed partial class PlanScreenTests
     {
         var delay = TimeSpan.FromSeconds(1);
         _factory.Delay = delay;
-        var clock = Stopwatch.StartNew();
         Assert.True(State.StartLoading(LoadKind.Everything));
 
         // After a short time the three lanes run at the same time; the menu shows "3 busy"
@@ -25,11 +23,11 @@ public sealed partial class PlanScreenTests
 
         Assert.StartsWith("3 bezig:", State.Job.Summary);
         WaitOnTask();
-        clock.Stop();
 
-        // One after the other: AD + Entra + rooms + mailboxes = 4 times the delay; at the same time: about 2 (Exchange
-        // does two)
-        Assert.True(clock.Elapsed < delay * 3.5, $"duurde {clock.Elapsed.TotalMilliseconds} ms");
+        // At the same time, not one after the other: every lane started before any of them was done. The steps say so
+        // themselves; the clock would only measure how busy the build server is
+        var lanes = new[] { "AD lezen", "Entra lezen", "Rooms" }.Select(n => State.Job.Steps.First(x => x.Name.StartsWith(n, StringComparison.Ordinal))).ToList();
+        Assert.True(lanes.Max(x => x.Start) < lanes.Min(x => x.End), string.Join("; ", lanes.Select(x => $"{x.Name} {x.Start:O} - {x.End:O}")));
         Assert.All(State.Job.Steps, s => Assert.Equal(StepStatus.Done, s.Status));
 
         // Everything merged, nothing overwritten
