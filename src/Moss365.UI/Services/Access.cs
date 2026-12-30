@@ -25,7 +25,7 @@ public static class Access
             "toegangsreviews" => Permission.Security,
             "spiegel" or "functieprofielen" => Permission.CompareMirror,
             "nieuw" or "google-nieuw" or "uitstroom" or "gepland" or "opvolging" => Permission.Actions,
-            "opkuis" => Permission.Manage,
+            "opkuis" or "migratie" => Permission.Manage, // G5: following a migration
             "logonscripts" or "toestellen" or "samenwerking" or "rapporten" or "aanvragen" => Permission.View,
             "gastenverlenging" => Permission.InviteGuests,
             "sleutels" or "wachtwoorden" => Permission.Helpdesk,
@@ -45,15 +45,15 @@ public static class Access
 
     /// <summary>
     /// The page fits the systems of the tenant (G0: any combination of AD, Microsoft 365 and Google Workspace): the menu,
-    /// the settings and Ctrl+K only show what the tenant has. A page about one system needs that system; linking persons
-    /// and the source of truth need at least two systems.
+    /// the settings and Ctrl+K only show what the tenant has. A page about one system needs that system; linking persons,
+    /// the source of truth and the differences between platforms need at least two systems.
     /// </summary>
     public static bool FitsTenant(string path, TenantSystems systems)
     {
         var hasAd = systems.HasFlag(TenantSystems.ActiveDirectory);
         var hasMicrosoft365 = systems.HasFlag(TenantSystems.Microsoft365);
         var first = path.Split('?', '#')[0].Split('/')[0];
-        if (first is "koppelingen" or "bron")
+        if (first is "koppelingen" or "bron" or "vergelijk")
         {
             return TenantSystemsInfo.Each.Count(s => systems.HasFlag(s)) >= 2;
         }
@@ -65,8 +65,8 @@ public static class Access
             "inrichten" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
             // G1: the logs of Google are kept too
             "bewaarde-logboeken" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
-            "vergelijk" => hasAd && hasMicrosoft365,
             "logonscripts" or "wachtwoorden" => hasAd,
+            "migratie" => Core.Migration.MigrationSteps.Fits(systems), // G5: between Google and Microsoft 365
             "samenwerking" or "gastenverlenging" => hasMicrosoft365,
             // G4: the licences of Google and their costs too
             "licenties" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),

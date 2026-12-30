@@ -187,7 +187,7 @@ public static class JobProfilePlans
     /// The plan that gives the person what the profile says. What is more than the profile (groups, mailbox access) is
     /// added unticked when <paramref name="removeExtras"/> is on; licences are never removed here.
     /// </summary>
-    public static PlanOutcome Apply(InventoryData d, OrganisationConfig config, JobProfile profile, Person p, bool removeExtras)
+    public static PlanOutcome Apply(InventoryData d, OrganisationConfig config, JobProfile profile, Person p, bool removeExtras, HybridContext? hybrid = null)
     {
         if (p.IsGuest)
         {
@@ -279,7 +279,7 @@ public static class JobProfilePlans
 
         if (any)
         {
-            Collect(AttributePlans.User(d, config, p, desired), plan, errors);
+            Collect(AttributePlans.User(d, config, p, desired, hybrid), plan, errors);
         }
 
         if (removeExtras)

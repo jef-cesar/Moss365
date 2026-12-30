@@ -1,83 +1,245 @@
 @page "/vergelijk"
-@inject ManagementState State
+@inherits RefreshingPage
+@using Moss365.Core.Linking
+@using Moss365.Core.Mail
+@* The differences between the platforms (G5; before 0.48 only AD against Entra): who is where, off in one and still on
+   in another, another name or department, no counterpart, mail where the person has no account. Putting right is a
+   plan at the source of truth; the value that counts can be another one. *@
 
 <h1>@T["menu.vergelijk"]</h1>
 
-@if (!State.Data.HasAd || !State.Data.HasEntra)
+@if (read < 2)
 {
-    <div class="kb-melding">@Html("compare.needs")</div>
+    <div class="kb-melding">@T["differences.needs"]</div>
 }
 else
 {
     <p class="kb-zacht">
-        @T.Format("compare.synchronised-ous-0-differences-in", string.Join(", ", State.Config.SynchronisedOus))
+        @T["differences.intro"] <a href="bron">@T["menu.bron"]</a>
+        @if (State.HasAd && State.HasMicrosoft365 && State.Config.SynchronisedOus.Count > 0)
+        {
+            @(" ")@T.Format("compare.synchronised-ous-0-differences-in", string.Join(", ", State.Config.SynchronisedOus))
+        }
     </p>
 
-    <div class="kb-tegels">
-        @foreach (var g in differences.GroupBy(v => v.KindText))
+    <h2>@T["differences.where"]</h2>
+    <div class="kb-tegels" id="waar">
+        @foreach (var g in presence)
         {
-            <button class="kb-tegel @(z.Kind == g.Key ? "kb-actief" : null)" @onclick="() => z.Kind = z.Kind == g.Key ? string.Empty : g.Key">
-                <div class="kb-tegel-getal">@g.Count()</div><div>@g.Key</div>
+            <button class="kb-tegel @(z.Presence == g.Presence ? "kb-actief" : null)" @onclick="() => ShowPresence(g.Presence)" aria-pressed="@(z.Presence == g.Presence ? "true" : "false")">
+                <div class="kb-tegel-getal">@g.Count</div>
+                <div>@foreach (var p in g.Platforms) { <PlatformLabel Platform="@p" />@(" ") }</div>
+                <div class="kb-zacht kb-klein-tekst">@T.Format("differences.where.active", g.Active)</div>
             </button>
         }
     </div>
 
-    <div class="kb-filters">
-        <input class="kb-invoer kb-breed" placeholder="@T["compare.filter-on-name-or-attribute"]" @bind="z.Find" @bind:event="oninput" />
-    </div>
-
-    <KbTable Id="vergelijk" Items="Filtered" Columns="columns" DefaultSorting="gebruiker" />
-    @foreach (var f in errors)
+    @if (z.Presence.Length > 0)
     {
-        <div class="kb-melding">@f</div>
+        <KbTable Id="vergelijk-waar" Items="Persons" Columns="personColumns" DefaultSorting="gebruiker" />
     }
-    @if (plan is not null)
+    else
     {
-        <PlanView Plan="plan" Context="@T["compare.correct-ad-versus-entra"]" Title="@T["compare.correct-in-ad"]" />
+        <h2>@T["differences.found"]</h2>
+        @if (differences.Count == 0)
+        {
+            <p class="kb-ok">✓ @T["differences.none"]</p>
+        }
+        else
+        {
+            <div class="kb-tegels" id="soorten">
+                @foreach (var g in differences.GroupBy(v => v.Kind).OrderBy(g => g.Key))
+                {
+                    <button class="kb-tegel @(z.Kind == g.Key.ToString() ? "kb-actief" : null) @(g.Key == PersonDifferenceKind.Status ? "kb-tegel-let" : null)" @onclick="() => z.Kind = z.Kind == g.Key.ToString() ? string.Empty : g.Key.ToString()">
+                        <div class="kb-tegel-getal">@g.Count()</div><div>@PersonDifferences.KindName(g.Key)</div>
+                    </button>
+                }
+            </div>
+
+            <div class="kb-filters">
+                <input class="kb-invoer kb-breed" placeholder="@T["compare.filter-on-name-or-attribute"]" @bind="z.Find" @bind:event="oninput" />
+                @if (CanFix)
+                {
+                    <button class="kb-knop kb-primair" disabled="@(chosen.Count == 0)" @onclick="FixChosen">@T.Format("differences.fix-chosen", chosen.Count)</button>
+                }
+            </div>
+
+            <KbTable Id="vergelijk" Items="Filtered" Columns="columns" DefaultSorting="gebruiker"
+                     Selectable="CanFix" KeyOf="v => v.Key" Selected="chosen" CanChoose="v => v.CanFix" WhyNot="v => v.Explanation" SelectionChanged="_ => Clear()" />
+        }
+
+        @if (choosing is { } d && CanFix)
+        {
+            <section class="kb-kaart" id="kiezen">
+                <h2>@T.Format("differences.choose", d.FieldText, d.Person.Name)</h2>
+                @foreach (var value in d.Values.Where(x => x.Value.Trim().Length > 0).GroupBy(x => x.Value.Trim(), StringComparer.Ordinal))
+                {
+                    <p><label>
+                        <input type="radio" name="waarde" checked="@(value.Key == wanted)" @onchange="() => Want(value.Key)" />
+                        @value.Key @foreach (var x in value) { <PlatformLabel Platform="@x.Key" />@(" ") }
+                    </label></p>
+                }
+                <div class="kb-filters">
+                    <button class="kb-knop kb-primair" @onclick="() => Show(PersonDifferences.Fix(State.Data, State.Config, d, State.Hybrid, wanted))">@T["bulk-tasks.make-plan"]</button>
+                    <button class="kb-knop" @onclick="Clear">@T["action.cancel"]</button>
+                </div>
+            </section>
+        }
+        @foreach (var f in errors)
+        {
+            <div class="kb-melding">@f</div>
+        }
+        @if (plan is not null)
+        {
+            <PlanView Plan="plan" Context="@T["menu.vergelijk"]" Title="@T["compare.correct"]" Executed="AfterExecute" />
+        }
     }
 }
 
 @code {
-    private IReadOnlyList<Difference> differences = Array.Empty<Difference>();
-    /// <summary>Search term and filters, kept while the app is open (Back, Forward, menu).</summary>
-    private sealed class Search { public string Kind { get; set; } = string.Empty; public string Find { get; set; } = string.Empty; }
-    private Search? _z;
-    private Search z => _z ??= State.PageState.Of<Search>("vergelijk");
-
-    private IReadOnlyList<Column<Difference>> columns = Array.Empty<Column<Difference>>();
-
-    protected override void OnInitialized()
-    {
-        differences = AdEntraComparison.Compare(State.Data, State.Config);
-        columns = new List<Column<Difference>>
-        {
-            new() { Key = "gebruiker", Title = T["sign-in-list.user"], Cell = v => @<text><a href="@Searcher.Link(v.Person)">@v.Person.Name</a><div class="kb-zacht">@v.Person.Ad?.OuPath</div></text>, SortBy = v => v.Person.Name },
-            new() { Key = "soort", Title = T["nested-groups.kind"], Cell = v => @<text>@v.KindText</text>, SortBy = v => v.KindText },
-            new() { Key = "kenmerk", Title = T["bulk-tasks.attribute"], Cell = v => @<text>@v.AttributeText</text>, SortBy = v => v.Attribute },
-            new() { Key = "ad", Title = "AD", Cell = v => @<text>@v.AdValue</text>, SortBy = v => v.AdValue },
-            new() { Key = "entra", Title = "Entra", Cell = v => @<text>@v.EntraValue</text>, SortBy = v => v.EntraValue },
-            new() { Key = "toelichting", Title = T["compare.explanation"], Cell = v => @<text>@v.Explanation</text>, SortBy = v => v.Explanation },
-            new() { Key = "rechtzetten", Title = T["compare.correct"], Filter = FilterKind.No, Cell = v => @<text>@if (FixCan(v)) { <button class="kb-knop kb-klein" @onclick="() => Fix(v)" title="@T["code.compare.correct-the-value-in-ad"]">@T["compare.correct-in-ad"]</button> }</text> },
-            new() { Key = "ou", Title = "OU", Hidden = true, Cell = v => @<text>@v.Person.Ad?.OuPath</text>, SortBy = v => v.Person.Ad?.OuPath },
-        };
-    }
-
-    private IEnumerable<Difference> Filtered => differences
-        .Where(v => z.Kind.Length == 0 || v.KindText == z.Kind)
-        .Where(v => z.Find.Trim().Length == 0
-                    || v.Person.Name.Contains(z.Find.Trim(), StringComparison.OrdinalIgnoreCase)
-                    || v.AttributeText.Contains(z.Find.Trim(), StringComparison.OrdinalIgnoreCase));
-
+    private int read;
+    private IReadOnlyList<PersonDifference> differences = Array.Empty<PersonDifference>();
+    private IReadOnlyList<(string Presence, IReadOnlyList<Platform> Platforms, int Count, int Active)> presence = Array.Empty<(string, IReadOnlyList<Platform>, int, int)>();
+    private readonly HashSet<string> chosen = new();
+    private PersonDifference? choosing;
+    private string wanted = string.Empty;
     private IReadOnlyList<Change>? plan;
     private IReadOnlyList<string> errors = Array.Empty<string>();
 
-    private bool FixCan(Difference v) => State.Can(Permission.Manage) && v.Kind == DifferenceKind.AttributeDiffers && v.Person.Ad is not null
-        && v.Attribute is "DisplayName" or "Department" or "JobTitle" or "Office";
+    /// <summary>Search term and filters, kept while the app is open (Back, Forward, menu).</summary>
+    private sealed class Search { public string Kind { get; set; } = string.Empty; public string Find { get; set; } = string.Empty; public string Presence { get; set; } = string.Empty; }
+    private Search? _z;
+    private Search z => _z ??= State.PageState.Of<Search>("vergelijk");
 
-    private void Fix(Difference v)
+    private IReadOnlyList<Column<PersonDifference>> columns = Array.Empty<Column<PersonDifference>>();
+    private IReadOnlyList<Column<Person>> personColumns = Array.Empty<Column<Person>>();
+
+    private bool CanFix => State.Can(Permission.Manage) && !State.IsHistoric;
+
+    private IEnumerable<Platform> Present => new[] { (State.HasAd, Platform.ActiveDirectory), (State.HasMicrosoft365, Platform.EntraId), (State.HasGoogle, Platform.GoogleWorkspace) }.Where(x => x.Item1).Select(x => x.Item2);
+
+    protected override void OnParametersSet()
     {
-        var u = AttributePlans.Fix(State.Data, State.Config, v);
-        errors = u.Errors;
-        plan = u.Plan.Count > 0 ? u.Plan : null;
+        base.OnParametersSet();
+        read = (State.Data.HasAd ? 1 : 0) + (State.Data.HasEntra ? 1 : 0) + (State.Data.GoogleUsers.Count > 0 ? 1 : 0);
+        differences = PersonDifferences.Compare(State.Data, State.Config, State.Systems, State.SourceSettings, State.MailSettings);
+        presence = PersonDifferences.Presence(State.Data);
+        chosen.IntersectWith(differences.Where(d => d.CanFix).Select(d => d.Key).ToHashSet());
+        if (z.Presence.Length > 0 && presence.All(g => g.Presence != z.Presence))
+        {
+            z.Presence = string.Empty;
+        }
+
+        var list = new List<Column<PersonDifference>>
+        {
+            new() { Key = "gebruiker", Title = T["sign-in-list.user"], Cell = v => @<text><a href="@Searcher.Link(v.Person)">@v.Person.Name</a><div class="kb-zacht">@v.Person.Department</div></text>, SortBy = v => v.Person.Name },
+            new() { Key = "soort", Title = T["nested-groups.kind"], Cell = v => @<text>@v.KindText</text>, SortBy = v => v.KindText },
+            new() { Key = "kenmerk", Title = T["bulk-tasks.attribute"], Cell = v => @<text>@v.FieldText</text>, SortBy = v => v.FieldText },
+        };
+        foreach (var p in Present)
+        {
+            var platform = p;
+            list.Add(new() { Key = platform.ToString().ToLowerInvariant(), Title = Platforms.Short(platform), Cell = v => Value(v, platform), SortBy = v => v.Values.GetValueOrDefault(platform, string.Empty) });
+        }
+
+        list.Add(new() { Key = "toelichting", Title = T["compare.explanation"], Cell = v => @<text>@v.Explanation</text>, SortBy = v => v.Explanation });
+        if (CanFix)
+        {
+            list.Add(new() { Key = "rechtzetten", Title = T["compare.correct"], Filter = FilterKind.No, Cell = v => @<text>@if (v.CanFix || HasChoice(v)) { <button class="kb-knop kb-klein" @onclick="() => FixOne(v)">@T["compare.correct"]</button> }</text> });
+        }
+
+        list.Add(new() { Key = "ou", Title = "OU", Hidden = true, Cell = v => @<text>@Place(v.Person)</text>, SortBy = v => Place(v.Person) });
+        columns = list;
+
+        var persons = new List<Column<Person>>
+        {
+            new() { Key = "gebruiker", Title = T["sign-in-list.user"], Cell = p => @<text><a href="@Searcher.Link(p)">@p.Name</a></text>, SortBy = p => p.Name },
+            new() { Key = "dienst", Title = T["compare.attribute.department"], Cell = p => @<text>@p.Department</text>, SortBy = p => p.Department },
+        };
+        foreach (var x in Present.Where(x => z.Presence.Split(" + ").Contains(Platforms.Short(x))))
+        {
+            var platform = x;
+            persons.Add(new() { Key = platform.ToString().ToLowerInvariant(), Title = Platforms.Short(platform), Cell = p => @<text>@Status(p, platform)</text>, SortBy = p => Status(p, platform) });
+        }
+
+        persons.Add(new() { Key = "post", Title = T["menu.postlocatie"], Cell = p => @<text>@MailLocations.Name(State.MailOf(p).System)</text>, SortBy = p => MailLocations.Name(State.MailOf(p).System) });
+        personColumns = persons;
+    }
+
+    // The value that counts in bold: the source of truth
+    private static RenderFragment Value(PersonDifference v, Platform platform)
+        => @<text>@if (v.Values.TryGetValue(platform, out var value)) { if (v.Right == platform) { <strong>@Shown(value)</strong> } else { @Shown(value) } } else { <span class="kb-zacht">-</span> }</text>;
+
+    private static string Shown(string value) => value.Trim().Length == 0 ? T["undo.empty"] : value;
+
+    private static string Status(Person p, Platform platform) => PersonDifferences.IsActive(p, platform) ? T["device.enabled"] : T["device.disabled"];
+
+    private static string Place(Person p) => p.Ad?.OuPath is { Length: > 0 } ou ? ou : p.Google?.OrgUnitPath ?? string.Empty;
+
+    /// <summary>A field with two filled-in values: another one than that of the source may be the right one.</summary>
+    private static bool HasChoice(PersonDifference v) => v.Kind == PersonDifferenceKind.Field && v.Field is not ("UPN" or "Mail")
+        && v.Values.Values.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).Count() > 1;
+
+    private IEnumerable<PersonDifference> Filtered => differences
+        .Where(v => z.Kind.Length == 0 || v.Kind.ToString() == z.Kind)
+        .Where(v => z.Find.Trim().Length == 0
+                    || v.Person.Name.Contains(z.Find.Trim(), StringComparison.OrdinalIgnoreCase)
+                    || v.FieldText.Contains(z.Find.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<Person> Persons => State.Data.Persons.Where(p => !p.IsGuest && PersonDifferences.PresenceOf(p) == z.Presence);
+
+    private void ShowPresence(string key)
+    {
+        z.Presence = z.Presence == key ? string.Empty : key;
+        Clear();
+        OnParametersSet();
+    }
+
+    private void Clear()
+    {
+        choosing = null;
+        plan = null;
+        errors = Array.Empty<string>();
+    }
+
+    private void Want(string value)
+    {
+        wanted = value;
+        plan = null;
+        errors = Array.Empty<string>();
+    }
+
+    private void FixOne(PersonDifference v)
+    {
+        Clear();
+        if (HasChoice(v))
+        {
+            choosing = v;
+            wanted = v.RightValue.Trim();
+            return;
+        }
+
+        Show(PersonDifferences.Fix(State.Data, State.Config, v, State.Hybrid));
+    }
+
+    private void FixChosen()
+    {
+        Clear();
+        Show(PersonDifferences.Fix(State.Data, State.Config, differences.Where(d => chosen.Contains(d.Key)), State.Hybrid));
+    }
+
+    private void Show(PlanOutcome outcome)
+    {
+        errors = outcome.Errors;
+        plan = outcome.Plan.Count > 0 ? outcome.Plan : null;
+    }
+
+    private void AfterExecute(IReadOnlyList<ChangeResult> results)
+    {
+        if (results.Any(r => r.Status == ResultStatus.Succeeded))
+        {
+            chosen.Clear();
+            choosing = null;
+        }
     }
 }

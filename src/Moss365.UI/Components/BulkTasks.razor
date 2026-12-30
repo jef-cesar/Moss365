@@ -165,7 +165,7 @@
 
     private void Block() => Show(BulkPlans.BlockSignIn(State.Data, Mailboxes()), T["mailbox-detail.block-sign-in"]);
 
-    private void Attribute() => Show(BulkPlans.Attribute(State.Data, State.Config, Persons(), attribute, value.Trim()), T.Format("code.bulk-tasks.becomes", AttributeLabel(attribute), value.Trim()));
+    private void Attribute() => Show(BulkPlans.Attribute(State.Data, State.Config, Persons(), attribute, value.Trim(), State.Hybrid), T.Format("code.bulk-tasks.becomes", AttributeLabel(attribute), value.Trim()));
 
     private static string AttributeLabel(string field) => UiText.T.Text("attribute." + field.ToLowerInvariant(), field);
 

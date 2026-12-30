@@ -10,7 +10,7 @@ feature needs a server or a service of the makers.
 Plan: [docs/roadmap-1.0.md](docs/roadmap-1.0.md). Current state: R1 to R14 are done (0.37.0); R16 to R20 have their first
 version in 0.39.0 and are complete in 0.40.0 (only the test in a test tenant remains, issue 19); G0, the platform basis,
 has its first version for 0.41.0 (issue 46), and so have R21 (issue 44: every item; the logon name in AD stays a limitation,
-issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0, Microsoft 365 without an app registration (U42) with 0.44.0 G3 (issue 49: onboarding and offboarding over all platforms) with 0.45.0 and G4 (issue 50: Google in security, devices, licences and reviews) with 0.47.0 (0.46.0 is kept for R22, issue 45: the route of the PST is asked again); R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
+issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0, Microsoft 365 without an app registration (U42) with 0.44.0, G3 (issue 49: onboarding and offboarding over all platforms) with 0.45.0, G4 (issue 50: Google in security, devices, licences and reviews) with 0.47.0 and G5 (issue 51: hybrid environments and following a migration) with 0.48.0 (0.46.0 is kept for R22, issue 45: the route of the PST is asked again); R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
 per tenant, several tenants, snapshots, the set-up wizard, maintenance, encryption, updates and the script library. The code targets .NET 10 (U22, in the CHANGELOG under 0.39.0: .NET 8 has no support since 10 November 2026; `bunit` stays 1.40 until a separate move to bUnit 2). Next, before 1.0 (decided 26 November 2026, U15): R16 security advice (explanation, solving as a plan, guided for high risk, exceptions, hardening score, compromised account), R17 devices and Intune (a destructive action: one device per plan, never a personal device; a device record is deleted only after 90 days disabled), R18 own data (sign-in and audit logs kept locally, reading without a window), R19 the overview (All tenants: only scores and counts, never stored together), R20 access reviews; then (27 November 2026, U27 and U28) G0 the platform basis (Google Workspace as a third system per tenant,
 platform labels, where the mail lives, linking persons, the source of truth), R21 edit every object (every field, one
 intuitive way of editing, plans with undo), R22 the mailbox as PST at offboarding, and G1 to G5 Google Workspace
@@ -144,6 +144,17 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   `DeviceAnalysis.Combine` (by serial number), table `toestellen-google.csv`. Licences: `LicenceAnalysis` counts both
   platforms (`WastedLicence.Google`, the price per SKU id). Reviews: `ReviewKind.GoogleRole`/`GoogleGroup` (the members are
   read when the review opens: `MembersToRead`, `WithReviewMembersAsync`).
+- Hybrid environments and migration (G5, [docs/hybrid-and-migration.md](docs/hybrid-and-migration.md)): `Linking/SourceOfTruth.cs`
+  also asks `EntraUsers` (from Google), `NotCarried` (fields the synchronisation leaves out) and where people sign in
+  (`SignInPlace`); a circle is refused. `Changes/HybridPlans.cs` with a `HybridContext` (`State.Hybrid`) wraps `AttributePlans.User`:
+  a field goes to its source, and to Google too when that stands on its own; every caller that writes user fields passes it.
+  `Linking/PersonDifferences.cs` compares per person (status, no counterpart, mailbox, fields) and makes the plan (only
+  ever blocks), page `vergelijk`; `AdEntraComparison` stays for the KPI. Migration: `Migration/MigrationPlan.cs` (document `migratie`: direction,
+  waves, ticks; `migratie-groottes`: sizes) and `MigrationSteps.Compute` (what is seen, ticked, not needed or open, per person
+  and for the tenant), `ManagementState.Migration.cs`, page `migratie` and `MigrationCard` on the person page. Moss365 copies
+  nothing and writes nothing on the platforms here; a tick is a change log line with action `Migration`. While one runs,
+  `MailLocationSettings.DomainsAside` keeps the MX records from moving persons. Sizes: `ReadUserSizesAsync` (Graph usage
+  reports, beta; Google with the part `google-usage`).
 - Linking persons (G0, U32): `Linking/PersonLinks.cs` (AD and Entra by the anchor as before; a Google account by address,
   employee id, alias; links by hand win, document `koppelingen`; doubtful cases, also AD accounts not synchronised next
   to a cloud account with their address), applied in `State.Data` once there are Google users; page `koppelingen`.

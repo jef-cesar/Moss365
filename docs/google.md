@@ -85,8 +85,8 @@ base permissions of Microsoft 365; after the update to 0.42.0 Google asks the co
 | `admin.directory.rolemanagement.readonly` | Admin roles of users, for the whole organisation or one organisational unit (only read) |
 | `admin.reports.audit.readonly` | The sign-in and admin logs (only read) |
 
-Licences, group settings, the alerts, the Gmail settings, the data transfer, Vault, the settings of the admin console and
-the devices are each a **part** of Google on *Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
+Licences, group settings, the alerts, the Gmail settings, the data transfer, Vault, the settings of the admin console,
+the devices and the usage are each a **part** of Google on *Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
 Google again, with the new consent.
 
 | Part | Scope | API |
@@ -99,6 +99,7 @@ Google again, with the new consent.
 | Google Vault | `ediscovery`, `devstorage.read_only` | `vault.googleapis.com`, `storage-api.googleapis.com` |
 | Google settings (G4) | `cloud-identity.policies.readonly` | `cloudidentity.googleapis.com` |
 | Google devices (G4) | `admin.directory.device.mobile.readonly`, `admin.directory.device.chromeos.readonly`; for the service account also `cloud-identity.devices.readonly` | `admin.googleapis.com`, `cloudidentity.googleapis.com` |
+| Google usage (G5) | `admin.reports.usage.readonly` | `admin.googleapis.com` |
 
 The script turns all these APIs on; an API that is on gives no right by itself.
 
@@ -224,6 +225,11 @@ licences were bought.
 **The access reviews** have the admin roles of Google and the groups that are open to outside; any other group can be
 added. The members are read when the review opens. Removing someone from a group is a plan; an admin role is changed in
 the admin console.
+
+## Next to Microsoft 365, and moving (G5)
+
+Which platform is the source, the differences between the platforms, and following a migration in either direction:
+[hybrid-and-migration.md](hybrid-and-migration.md).
 
 ## Gmail settings (part, U34)
 

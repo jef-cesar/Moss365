@@ -47,7 +47,7 @@ public sealed class AbsenceRequest
 public static class HelpdeskTools
 {
     /// <summary>A Temporary Access Pass (one-time or for a while); the pass itself is only shown once after running.</summary>
-    public static PlanOutcome TemporaryAccessPass(Person p, int minutes, bool once)
+    public static PlanOutcome TemporaryAccessPass(Person p, int minutes, bool once, Linking.SignInPlace signIn = Linking.SignInPlace.Unknown)
     {
         if (p.Entra is not { } e)
         {
@@ -75,7 +75,8 @@ public static class HelpdeskTools
                 Parameters = new(StringComparer.OrdinalIgnoreCase) { ["minuten"] = minutes.ToString(System.Globalization.CultureInfo.InvariantCulture), ["eenmalig"] = once ? "True" : "False" },
                 Description = Texts.T.Format(once ? "helpdesk.tap.once" : "helpdesk.tap.multiple", Duration(minutes)),
                 NewValue = once ? Texts.T["helpdesk.tap.once.value"] : Texts.T["helpdesk.tap.multiple.value"],
-                Warning = Texts.T["code.helpdesk-tools.the-pass-appears-once-after"],
+                Warning = Texts.T["code.helpdesk-tools.the-pass-appears-once-after"]
+                    + (signIn is Linking.SignInPlace.Google or Linking.SignInPlace.Elsewhere ? " " + Texts.T.Format("helpdesk.tap.sign-in-elsewhere", Linking.SourceOfTruth.Name(signIn)) : string.Empty),
             },
         });
     }

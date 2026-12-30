@@ -28,6 +28,24 @@ public enum GoogleFeed
     FromAd,
 }
 
+/// <summary>Where Entra ID gets its users when no AD is synchronised to it (G5): the automatic provisioning of Google
+/// for Microsoft 365 makes and changes them, with Google as the sign-in.</summary>
+public enum EntraFeed
+{
+    Unknown,
+    Itself,
+    FromGoogle,
+}
+
+/// <summary>Where people type their password for a platform (G5): with single sign-on that is another one.</summary>
+public enum SignInPlace
+{
+    Unknown,
+    Microsoft,
+    Google,
+    Elsewhere,
+}
+
 /// <summary>The choices of a tenant (document <c>bron</c>): what Moss365 cannot see.</summary>
 public sealed record SourceSettings
 {
@@ -39,6 +57,17 @@ public sealed record SourceSettings
 
     /// <summary>Directory Sync also carries the passwords to Google (Password Sync).</summary>
     public bool? GooglePasswordSync { get; init; }
+
+    /// <summary>Where Entra ID gets its users (G5), asked when AD is not synchronised to it.</summary>
+    public EntraFeed EntraUsers { get; init; } = EntraFeed.Unknown;
+
+    /// <summary>The fields the synchronisation to the platform that follows does not carry (G5): they are written on that
+    /// platform itself. Only fields of <see cref="SourceOfTruth.OptionalFields"/>.</summary>
+    public IReadOnlyList<string> NotCarried { get; init; } = Array.Empty<string>();
+
+    /// <summary>Where people sign in for Google, and for Microsoft 365 (G5: single sign-on).</summary>
+    public SignInPlace GoogleSignIn { get; init; } = SignInPlace.Unknown;
+    public SignInPlace MicrosoftSignIn { get; init; } = SignInPlace.Unknown;
 }
 
 /// <summary>
@@ -51,12 +80,23 @@ public static class SourceOfTruth
 {
     public const string Document = "bron";
 
+    /// <summary>The fields a synchronisation between Google and another platform may leave out (the names of Google): names
+    /// and whether the account is on always come along.</summary>
+    public static IReadOnlyList<string> OptionalFields { get; } = new[] { Google.GooglePlans.Department, Google.GooglePlans.EmployeeId, Google.GooglePlans.OrgUnitPath };
+
+    /// <summary>Entra ID follows from Google (G5): chosen for the tenant, and not contradicted by what Moss365 sees (Entra
+    /// Connect synchronises from AD) or by Google following from Entra.</summary>
+    public static bool EntraFollowsGoogle(TenantSystems systems, InventoryData data, SourceSettings settings)
+        => systems.HasGoogle() && systems.HasMicrosoft365() && settings.EntraUsers == EntraFeed.FromGoogle
+           && settings.GoogleUsers != GoogleFeed.FromEntra && !(systems.HasAd() && Synchronised(TruthKind.Users, data));
+
     /// <summary>The chain of a kind: the source first, then the platforms that follow it; a platform on its own is a
     /// chain of one.</summary>
     public static IReadOnlyList<IReadOnlyList<Platform>> Chains(TruthKind kind, TenantSystems systems, InventoryData data, SourceSettings settings)
     {
         var chains = new List<List<Platform>>();
         var adToEntra = systems.HasAd() && systems.HasMicrosoft365() && Synchronised(kind, data);
+        var googleToEntra = kind == TruthKind.Users && EntraFollowsGoogle(systems, data, settings);
         if (adToEntra)
         {
             chains.Add(new List<Platform> { Platform.ActiveDirectory, Platform.EntraId });
@@ -64,7 +104,7 @@ public static class SourceOfTruth
         else
         {
             if (systems.HasAd()) chains.Add(new List<Platform> { Platform.ActiveDirectory });
-            if (systems.HasMicrosoft365()) chains.Add(new List<Platform> { Platform.EntraId });
+            if (systems.HasMicrosoft365() && !googleToEntra) chains.Add(new List<Platform> { Platform.EntraId });
         }
 
         if (systems.HasGoogle())
@@ -83,6 +123,11 @@ public static class SourceOfTruth
             else
             {
                 chains.Add(new List<Platform> { Platform.GoogleWorkspace });
+            }
+
+            if (googleToEntra)
+            {
+                chains.First(c => c.Contains(Platform.GoogleWorkspace)).Add(Platform.EntraId);
             }
         }
 
@@ -111,6 +156,15 @@ public static class SourceOfTruth
     }
 
     public static string Name(GoogleFeed feed) => Texts.T["source.feed." + feed.ToString().ToLowerInvariant()];
+
+    public static string Name(EntraFeed feed) => Texts.T["source.entra." + feed.ToString().ToLowerInvariant()];
+
+    public static string Name(SignInPlace place) => Texts.T["source.sign-in." + place.ToString().ToLowerInvariant()];
+
+    /// <summary>The question about Entra makes sense: a tenant with both, no synchronisation from AD, and Google does not
+    /// follow from Entra.</summary>
+    public static bool AsksEntra(TenantSystems systems, InventoryData data, GoogleFeed googleUsers)
+        => systems.HasGoogle() && systems.HasMicrosoft365() && googleUsers != GoogleFeed.FromEntra && !(systems.HasAd() && Synchronised(TruthKind.Users, data));
 
     /// <summary>
     /// Entra Connect synchronises this kind: most accounts (or groups) in Entra that also exist in AD are marked as

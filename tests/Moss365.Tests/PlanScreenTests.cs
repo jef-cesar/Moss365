@@ -878,6 +878,8 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
 
         public Task<Core.Security.SharedApp?> ReadSharedAppAsync(CancellationToken cancel) => Task.FromResult(f.Shared);
 
+        public Task<Core.Migration.MigrationSizes?> ReadUserSizesAsync(CancellationToken cancel) => Task.FromResult(f.UserSizes);
+
         public Task<Core.Security.AppsReading?> ReadAppsAsync(CancellationToken cancel)
         {
             f.Read("apps");

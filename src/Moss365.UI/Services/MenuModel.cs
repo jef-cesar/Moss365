@@ -34,11 +34,11 @@ public static class MenuModel
         }),
         new MenuGroup("Inzicht", new MenuItem[]
         {
-            new("statistieken", "Statistieken"), new("licenties", "Licenties en kosten"), new("toestellen", "Toestellen"), new("rapporten", "Rapporten"), new("geschiedenis", "Geschiedenis"), new("vergelijk", "AD tegenover Entra"), new("logboek", "Logboek"),
+            new("statistieken", "Statistieken"), new("licenties", "Licenties en kosten"), new("toestellen", "Toestellen"), new("rapporten", "Rapporten"), new("geschiedenis", "Geschiedenis"), new("vergelijk", "Verschillen tussen platformen"), new("logboek", "Logboek"),
         }),
         new MenuGroup("Werk", new MenuItem[]
         {
-            new("opkuis", "Opkuisronde"), new("aanvragen", "Aanvragen"), new("scripts", "Scripts"), new("gepland", "Gepland"), new("opvolging", "Opvolging"),
+            new("opkuis", "Opkuisronde"), new("aanvragen", "Aanvragen"), new("scripts", "Scripts"), new("gepland", "Gepland"), new("opvolging", "Opvolging"), new("migratie", "Migratie"),
         }),
     };
 

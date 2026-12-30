@@ -98,7 +98,7 @@ public static class AdEntraComparison
             .ToList();
     }
 
-    private static string ReasonMissing(AdUser ad)
+    internal static string ReasonMissing(AdUser ad)
     {
         var reasons = new List<string>();
         var domain = ad.UserPrincipalName.Contains('@') ? ad.UserPrincipalName[(ad.UserPrincipalName.IndexOf('@') + 1)..] : string.Empty;

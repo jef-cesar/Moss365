@@ -100,6 +100,11 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             probes.Add((Texts.T["google.read.chromeos"], $"{Directory}/customer/my_customer/devices/chromeos?maxResults=1", "admin.googleapis.com"));
         }
 
+        if (PartOn(Core.Setup.GoogleParts.Usage))
+        {
+            probes.Add((Texts.T["setup.part.google-usage"], $"{UsageUrl(UsageDay(4))}&maxResults=1", "admin.googleapis.com"));
+        }
+
         foreach (var (name, url, api) in probes)
         {
             try

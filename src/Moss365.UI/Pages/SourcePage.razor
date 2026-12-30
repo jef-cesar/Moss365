@@ -41,35 +41,90 @@
     <section class="kb-kaart" id="google">
         <h2>@T["source.google"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
         <p class="kb-zacht">@T["source.google.why"]</p>
-        <div class="kb-rij">
+        <div class="kb-raster">
             <label>
                 @T["source.google.users"]
-                <select value="@users" @onchange="e => users = Enum.Parse<GoogleFeed>(e.Value?.ToString() ?? nameof(GoogleFeed.Unknown))" disabled="@(!CanChange)">
+                <select class="kb-invoer" value="@wanted.GoogleUsers" @onchange="e => wanted = wanted with { GoogleUsers = Chosen<GoogleFeed>(e) }" disabled="@(!CanChange)">
                     <option value="@GoogleFeed.Unknown">@T["source.feed.unknown"]</option>
                     @foreach (var f in SourceOfTruth.Feeds(State.Systems)) { <option value="@f">@SourceOfTruth.Name(f)</option> }
                 </select>
             </label>
             <label>
                 @T["source.google.groups"]
-                <select value="@groups" @onchange="e => groups = Enum.Parse<GoogleFeed>(e.Value?.ToString() ?? nameof(GoogleFeed.Unknown))" disabled="@(!CanChange)">
+                <select class="kb-invoer" value="@wanted.GoogleGroups" @onchange="e => wanted = wanted with { GoogleGroups = Chosen<GoogleFeed>(e) }" disabled="@(!CanChange)">
                     <option value="@GoogleFeed.Unknown">@T["source.feed.unknown"]</option>
                     @foreach (var f in SourceOfTruth.Feeds(State.Systems)) { <option value="@f">@SourceOfTruth.Name(f)</option> }
                 </select>
             </label>
-            @if (users == GoogleFeed.FromAd)
-            {
-                <label><input type="checkbox" checked="@(passwords == true)" disabled="@(!CanChange)" @onchange="e => passwords = e.Value is true" /> @T["source.google.passwords"]</label>
-            }
-            @if (CanChange)
-            {
-                <button class="kb-knop kb-primair" disabled="@(!Changed)" @onclick="Save">@T["action.save"]</button>
-            }
         </div>
+        @if (wanted.GoogleUsers == GoogleFeed.FromAd)
+        {
+            <p><label><input type="checkbox" checked="@(wanted.GooglePasswordSync == true)" disabled="@(!CanChange)" @onchange="e => wanted = wanted with { GooglePasswordSync = e.Value is true }" /> @T["source.google.passwords"]</label></p>
+        }
         @if (SourceOfTruth.OpenQuestions(State.Systems, State.SourceSettings).Count > 0)
         {
             <p class="kb-melding">@T["source.google.open"]</p>
         }
     </section>
+
+    @if (AsksEntra)
+    {
+        <section class="kb-kaart" id="entra">
+            <h2>@T["source.entra"] <PlatformLabel Platform="Platform.EntraId" /></h2>
+            <p class="kb-zacht">@T["source.entra.why"]</p>
+            <label>
+                @T["source.entra.users"]
+                <select class="kb-invoer" value="@wanted.EntraUsers" @onchange="e => wanted = wanted with { EntraUsers = Chosen<EntraFeed>(e) }" disabled="@(!CanChange)">
+                    @foreach (var f in Enum.GetValues<EntraFeed>()) { <option value="@f">@SourceOfTruth.Name(f)</option> }
+                </select>
+            </label>
+        </section>
+    }
+
+    @if (Synchronises)
+    {
+        <section class="kb-kaart" id="velden">
+            <h2>@T["source.not-carried"]</h2>
+            <p class="kb-zacht">@T["source.not-carried.why"]</p>
+            @foreach (var field in SourceOfTruth.OptionalFields.Where(Asked))
+            {
+                <p><label><input type="checkbox" checked="@wanted.NotCarried.Contains(field)" disabled="@(!CanChange)" @onchange="e => Leave(field, e.Value is true)" /> @Moss365.Core.Google.GooglePlans.FieldName(field)</label></p>
+            }
+        </section>
+    }
+
+    @if (State.HasMicrosoft365)
+    {
+        <section class="kb-kaart" id="aanmelden">
+            <h2>@T["source.sign-in"]</h2>
+            <p class="kb-zacht">@T["source.sign-in.why"]</p>
+            <div class="kb-raster">
+                <label>
+                    @T["source.sign-in.google-at"]
+                    <select class="kb-invoer" value="@wanted.GoogleSignIn" @onchange="e => wanted = wanted with { GoogleSignIn = Chosen<SignInPlace>(e) }" disabled="@(!CanChange)">
+                        @foreach (var f in Enum.GetValues<SignInPlace>()) { <option value="@f">@SourceOfTruth.Name(f)</option> }
+                    </select>
+                </label>
+                <label>
+                    @T["source.sign-in.microsoft-at"]
+                    <select class="kb-invoer" value="@wanted.MicrosoftSignIn" @onchange="e => wanted = wanted with { MicrosoftSignIn = Chosen<SignInPlace>(e) }" disabled="@(!CanChange)">
+                        @foreach (var f in Enum.GetValues<SignInPlace>()) { <option value="@f">@SourceOfTruth.Name(f)</option> }
+                    </select>
+                </label>
+            </div>
+            @if (wanted is { GoogleSignIn: SignInPlace.Microsoft, MicrosoftSignIn: SignInPlace.Google })
+            {
+                <p class="kb-melding kb-fout">@T["source.sign-in.circle"]</p>
+            }
+        </section>
+    }
+
+    @if (CanChange)
+    {
+        <div class="kb-filters">
+            <button class="kb-knop kb-primair" disabled="@(!Changed || wanted is { GoogleSignIn: SignInPlace.Microsoft, MicrosoftSignIn: SignInPlace.Google })" @onclick="Save">@T["action.save"]</button>
+        </div>
+    }
 }
 
 <section class="kb-kaart">
@@ -82,20 +137,44 @@
 </section>
 
 @code {
-    private GoogleFeed users;
-    private GoogleFeed groups;
-    private bool? passwords;
+    private SourceSettings wanted = new();
 
     private bool CanChange => State.Can(Permission.Settings) && !State.IsHistoric;
 
-    private bool Changed => users != State.SourceSettings.GoogleUsers || groups != State.SourceSettings.GoogleGroups
-                            || (users == GoogleFeed.FromAd && passwords != State.SourceSettings.GooglePasswordSync);
+    private bool AsksEntra => SourceOfTruth.AsksEntra(State.Systems, State.Data, wanted.GoogleUsers);
+
+    /// <summary>What is saved: only the answers to questions that are asked.</summary>
+    private SourceSettings Clean => wanted with
+    {
+        GooglePasswordSync = wanted.GoogleUsers == GoogleFeed.FromAd ? wanted.GooglePasswordSync ?? false : null,
+        EntraUsers = AsksEntra ? wanted.EntraUsers : EntraFeed.Unknown,
+        NotCarried = Synchronises ? SourceOfTruth.OptionalFields.Where(f => Asked(f) && wanted.NotCarried.Contains(f)).ToList() : Array.Empty<string>(),
+    };
+
+    /// <summary>Google follows from another platform, or Entra follows from Google.</summary>
+    private bool Synchronises => wanted.GoogleUsers is GoogleFeed.FromAd or GoogleFeed.FromEntra || (AsksEntra && wanted.EntraUsers == EntraFeed.FromGoogle);
+
+    private bool Changed => Clean is var c && State.SourceSettings is var s
+                            && (c with { NotCarried = s.NotCarried } != s || !c.NotCarried.ToHashSet().SetEquals(s.NotCarried));
+
+    /// <summary>Only Directory Sync carries the organisational unit; the provisioning from Entra and the one to Entra
+    /// never do.</summary>
+    private bool Asked(string field) => field != Moss365.Core.Google.GooglePlans.OrgUnitPath || wanted.GoogleUsers == GoogleFeed.FromAd;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        (users, groups, passwords) = (State.SourceSettings.GoogleUsers, State.SourceSettings.GoogleGroups, State.SourceSettings.GooglePasswordSync);
+        wanted = State.SourceSettings;
     }
 
-    private void Save() => State.SaveSource(new SourceSettings { GoogleUsers = users, GoogleGroups = groups, GooglePasswordSync = users == GoogleFeed.FromAd ? passwords ?? false : null });
+    private static TValue Chosen<TValue>(ChangeEventArgs e) where TValue : struct, Enum => Enum.TryParse<TValue>(e.Value?.ToString(), out var v) ? v : default;
+
+    private void Leave(string field, bool on)
+        => wanted = wanted with { NotCarried = on ? wanted.NotCarried.Append(field).Distinct().ToList() : wanted.NotCarried.Where(f => f != field).ToList() };
+
+    private void Save()
+    {
+        State.SaveSource(Clean);
+        wanted = State.SourceSettings;
+    }
 }

@@ -100,7 +100,7 @@ public sealed partial class ManagementState
     /// one with an account in Google.</summary>
     public async Task<GoogleOnboardingContext> GoogleOnboardingAsync(NewUserRequest request, CancellationToken cancel = default)
     {
-        var context = new GoogleOnboardingContext { Source = GoogleUserSource, GroupsFollow = GoogleGroupsFollow, Domains = GoogleDomains, Parts = GoogleParts };
+        var context = new GoogleOnboardingContext { Source = GoogleUserSource, GroupsFollow = GoogleGroupsFollow, EntraFollows = Hybrid.EntraFollowsGoogle, Domains = GoogleDomains, Parts = GoogleParts };
         if (request.InGoogle && request.Mirror?.Google is { } mirror && context.Source.FollowsFrom is null && context.GroupsFollow is null)
         {
             var (groups, note) = await ReadGoogleGroupsOfAsync(mirror, cancel);

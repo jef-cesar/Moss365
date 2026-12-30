@@ -24,6 +24,11 @@
     </div>
 }
 
+@if (InCloud && State.Hybrid.EntraFollowsGoogle)
+{
+    <div class="kb-melding">@T["new-user.entra.follows"] <a href="google-nieuw">@T["menu.google-nieuw"]</a></div>
+}
+
 @if (!InCloud && State.Config.Populations.Count == 0)
 {
     <div class="kb-melding kb-fout">

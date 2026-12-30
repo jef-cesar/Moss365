@@ -43,6 +43,9 @@ public sealed partial class ManagementState
     /// <summary>The platform a platform follows for a kind of object, or null when it is a source itself.</summary>
     public Platform? FollowsFrom(Platform platform, TruthKind kind) => SourceOfTruth.FollowsFrom(platform, kind, Systems, Data, SourceSettings);
 
+    /// <summary>Where a field of a person is written over the platforms of this tenant (G5).</summary>
+    public HybridContext Hybrid => HybridContext.Of(Systems, Data, SourceSettings);
+
     /// <summary>Saves the answers (role Settings); in the change log with what they were.</summary>
     public void SaveSource(SourceSettings settings)
     {
@@ -51,14 +54,23 @@ public sealed partial class ManagementState
             throw new InvalidOperationException(Texts.T["source.not-allowed"]);
         }
 
+        if (settings.GoogleUsers == GoogleFeed.FromEntra && settings.EntraUsers == EntraFeed.FromGoogle)
+        {
+            throw new InvalidOperationException(Texts.T["source.circle"]);
+        }
+
+        static Dictionary<string, string> Values(SourceSettings s) => new()
+        {
+            ["gebruikers"] = s.GoogleUsers.ToString(), ["groepen"] = s.GoogleGroups.ToString(), ["wachtwoorden"] = s.GooglePasswordSync?.ToString() ?? string.Empty,
+            ["entra"] = s.EntraUsers.ToString(), ["niet-meegenomen"] = string.Join(", ", s.NotCarried),
+            ["aanmelden-google"] = s.GoogleSignIn.ToString(), ["aanmelden-microsoft"] = s.MicrosoftSignIn.ToString(),
+        };
         var before = SourceSettings;
         Database.SaveDocument(SourceOfTruth.Document, JsonSerializer.Serialize(settings, SourceJson));
         _source = settings;
         ChangeLog.Write(new LogEntry(DateTimeOffset.Now, User, Texts.T["menu.bron"], "Moss365", "SourceOfTruth", Tenant.Id, Tenant.Name,
             Texts.T.Format("source.log", SourceOfTruth.Name(settings.GoogleUsers), SourceOfTruth.Name(settings.GoogleGroups)),
-            new Dictionary<string, string> { ["gebruikers"] = settings.GoogleUsers.ToString(), ["groepen"] = settings.GoogleGroups.ToString(), ["wachtwoorden"] = settings.GooglePasswordSync?.ToString() ?? string.Empty },
-            nameof(ResultStatus.Succeeded), string.Empty,
-            Previous: new Dictionary<string, string> { ["gebruikers"] = before.GoogleUsers.ToString(), ["groepen"] = before.GoogleGroups.ToString(), ["wachtwoorden"] = before.GooglePasswordSync?.ToString() ?? string.Empty }));
+            Values(settings), nameof(ResultStatus.Succeeded), string.Empty, Previous: Values(before)));
         Changed?.Invoke();
     }
 }

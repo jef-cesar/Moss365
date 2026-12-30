@@ -30,6 +30,14 @@
             {
                 <li>@T.Format("compromised.forwarding", f)</li>
             }
+            @if (Person.Google is not null && State.GoogleUserSource.FollowsFrom is { } from)
+            {
+                <li>@T.Format("compromised.google-follows", Platforms.Name(from))</li>
+            }
+            @if (Person.Google?.IsAdmin == true)
+            {
+                <li>@T["compromised.google-admin"]</li>
+            }
             <li>@T["compromised.rules"]</li>
             <li>@T["compromised.signins"]</li>
         </ul>
@@ -44,7 +52,7 @@
 
     private void Make()
     {
-        outcome = CompromisedAccount.Plan(State.Data, Person, Moss365.Core.Changes.NameRules.InitialPassword());
+        outcome = CompromisedAccount.Plan(State.Data, Person, Moss365.Core.Changes.NameRules.InitialPassword(), State.HasGoogle ? State.GoogleUserSource : null);
         findings = CompromisedAccount.Findings(State.Data, Person);
     }
 

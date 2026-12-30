@@ -153,7 +153,7 @@ else
     {
         if (profile is not null && person is not null)
         {
-            outcome = JobProfilePlans.Apply(State.Data, State.Config, profile, person, removeExtras);
+            outcome = JobProfilePlans.Apply(State.Data, State.Config, profile, person, removeExtras, State.Hybrid);
         }
     }
 

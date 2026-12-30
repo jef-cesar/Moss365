@@ -58,24 +58,36 @@ public sealed partial class ManagementState
     }
 
     /// <summary>A different system for one person, or back to the default with null (role Settings); in the change log.</summary>
-    public void SetMailOf(Person person, MailSystem? system)
+    public void SetMailOf(Person person, MailSystem? system) => SetMailOf(new[] { person }, system);
+
+    /// <summary>The same for several persons (a wave of a migration, G5): one save, one line per person.</summary>
+    public void SetMailOf(IReadOnlyList<Person> persons, MailSystem? system)
     {
         RefuseMailChange();
         var users = new Dictionary<string, MailSystem>(MailSettings.Users, StringComparer.OrdinalIgnoreCase);
-        var before = users.TryGetValue(person.Key, out var b) ? b.ToString() : string.Empty;
-        if (system is { } s && s != MailSystem.Unknown)
+        var before = persons.Select(p => MailLocations.ByHand(p, MailSettings)?.ToString() ?? string.Empty).ToList();
+        foreach (var person in persons)
         {
-            users[person.Key] = s;
-        }
-        else
-        {
-            users.Remove(person.Key);
+            foreach (var key in person.Keys)
+            {
+                users.Remove(key);
+            }
+
+            if (system is { } s && s != MailSystem.Unknown)
+            {
+                users[person.Key] = s;
+            }
         }
 
         SaveMail(MailSettings with { Users = users });
-        LogMail(person.Key, person.Name,
-            system is { } chosen ? Texts.T.Format("mail.log.person", MailLocations.Name(chosen)) : Texts.T["mail.log.person-default"],
-            new Dictionary<string, string> { ["postlocatie"] = system?.ToString() ?? string.Empty }, new Dictionary<string, string> { ["postlocatie"] = before });
+        for (var i = 0; i < persons.Count; i++)
+        {
+            LogMail(persons[i].Key, persons[i].Name,
+                system is { } chosen ? Texts.T.Format("mail.log.person", MailLocations.Name(chosen)) : Texts.T["mail.log.person-default"],
+                new Dictionary<string, string> { ["postlocatie"] = system?.ToString() ?? string.Empty }, new Dictionary<string, string> { ["postlocatie"] = before[i] }, tell: false);
+        }
+
+        Changed?.Invoke();
     }
 
     /// <summary>Checks the MX records of the domains of this tenant; an error, or null. Keeps the result.</summary>
@@ -114,10 +126,13 @@ public sealed partial class ManagementState
         _mail = settings;
     }
 
-    private void LogMail(string target, string name, string description, IReadOnlyDictionary<string, string> parameters, IReadOnlyDictionary<string, string> previous)
+    private void LogMail(string target, string name, string description, IReadOnlyDictionary<string, string> parameters, IReadOnlyDictionary<string, string> previous, bool tell = true)
     {
         ChangeLog.Write(new LogEntry(DateTimeOffset.Now, User, Texts.T["mail.title"], "Moss365", "MailLocation", target, name, description, parameters,
             nameof(ResultStatus.Succeeded), string.Empty, Previous: previous));
-        Changed?.Invoke();
+        if (tell)
+        {
+            Changed?.Invoke();
+        }
     }
 }

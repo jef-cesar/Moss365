@@ -25,6 +25,12 @@ public sealed record GoogleUserDesired(
 public sealed record GoogleSource(Platform? FollowsFrom, GoogleFeed Feed, bool PasswordFollows)
 {
     public static GoogleSource Itself { get; } = new(null, GoogleFeed.Itself, false);
+
+    /// <summary>The fields this synchronisation does not carry (G5): Google keeps them itself.</summary>
+    public IReadOnlyList<string> NotCarried { get; init; } = Array.Empty<string>();
+
+    /// <summary>Where people sign in for Google (G5): with single sign-on a password in Google hardly matters.</summary>
+    public SignInPlace SignIn { get; init; } = SignInPlace.Unknown;
 }
 
 /// <summary>The form of a new user in Google Workspace (G2).</summary>
@@ -69,16 +75,21 @@ public static class GooglePlans
     {
         var from = SourceOfTruth.FollowsFrom(Platform.GoogleWorkspace, TruthKind.Users, systems, data, settings);
         return from is null
-            ? GoogleSource.Itself
-            : new GoogleSource(from, settings.GoogleUsers, settings.GoogleUsers == GoogleFeed.FromAd && settings.GooglePasswordSync == true);
+            ? GoogleSource.Itself with { SignIn = settings.GoogleSignIn }
+            : new GoogleSource(from, settings.GoogleUsers, settings.GoogleUsers == GoogleFeed.FromAd && settings.GooglePasswordSync == true)
+            {
+                NotCarried = settings.NotCarried.Where(f => SourceOfTruth.OptionalFields.Contains(f)).ToList(),
+                SignIn = settings.GoogleSignIn,
+            };
     }
 
     /// <summary>
     /// The fields the synchronisation carries: the provisioning of Entra carries the names, the department, the employee
-    /// id and whether the account is on; Directory Sync also the organisational unit (by its rules).
+    /// id and whether the account is on; Directory Sync also the organisational unit (by its rules). What the tenant says
+    /// its synchronisation leaves out (G5) is not among them.
     /// </summary>
     public static IReadOnlyCollection<string> Followed(GoogleSource source)
-        => source.FollowsFrom is null ? Array.Empty<string>() : source.Feed == GoogleFeed.FromAd ? FromAd : FromEntra;
+        => source.FollowsFrom is null ? Array.Empty<string>() : (source.Feed == GoogleFeed.FromAd ? FromAd : FromEntra).Except(source.NotCarried).ToList();
 
     public static string FieldName(string field) => Texts.T["google.field." + field.ToLowerInvariant()];
 
@@ -308,7 +319,9 @@ public static class GooglePlans
             return PlanOutcome.Error(Texts.T["google.password.length"]);
         }
 
-        var change = Step(user, ChangeAction.GoogleSetPassword, Texts.T.Format("google.plan.password", user.PrimaryEmail), ("changeAtNextLogin", changeAtNextLogin.ToString()));
+        var change = Step(user, ChangeAction.GoogleSetPassword, Texts.T.Format("google.plan.password", user.PrimaryEmail),
+            source.SignIn is SignInPlace.Microsoft or SignInPlace.Elsewhere ? Texts.T.Format("google.password.sign-in-elsewhere", SourceOfTruth.Name(source.SignIn)) : null,
+            ("changeAtNextLogin", changeAtNextLogin.ToString()));
         change.Secret = password;
         return PlanOutcome.Of(new[] { change });
     }

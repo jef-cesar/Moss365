@@ -153,6 +153,13 @@ public sealed class LegacyEnumConverter : JsonConverterFactory
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
             => writer.WriteStringValue(value.ToString());
+
+        // An enum as the key of a dictionary (the steps of a migration)
+        public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => LegacyNames.TryParseEnum<T>(reader.GetString(), out var value) ? value : throw new JsonException($"Unknown {typeof(T).Name}");
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+            => writer.WritePropertyName(value.ToString());
     }
 
     private sealed class NullableEnumConverter<T> : JsonConverter<T?>

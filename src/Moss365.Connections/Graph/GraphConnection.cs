@@ -742,6 +742,42 @@ public sealed class GraphConnection : IGraphConnection, IExecutor
         }
     }
 
+    /// <summary>
+    /// How big every mailbox and OneDrive is (G5), from the usage reports of Microsoft 365. A tenant can hide the names in
+    /// these reports: then there is nothing to link to a person, and the note says where to change that.
+    /// </summary>
+    public async Task<Core.Migration.MigrationSizes?> ReadUserSizesAsync(CancellationToken cancel)
+    {
+        const double mb = 1024 * 1024;
+        var mail = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        DateTimeOffset? date = null;
+        var hidden = false;
+        async Task Read(string report, string who, Dictionary<string, long> to)
+        {
+            foreach (var r in await _client.GetAllAsync($"https://graph.microsoft.com/beta/reports/{report}(period='D7')?$format=application/json", cancel))
+            {
+                var name = S(r, who);
+                if (B(r, "isDeleted") || name.Length == 0)
+                {
+                    continue;
+                }
+
+                hidden |= !name.Contains('@');
+                date ??= Date(r, "reportRefreshDate");
+                to[name] = to.GetValueOrDefault(name) + (r.TryGetProperty("storageUsedInBytes", out var v) && v.TryGetInt64(out var n) ? (long)Math.Round(n / mb) : 0);
+            }
+        }
+
+        await Read("getMailboxUsageDetail", "userPrincipalName", mail);
+        await Read("getOneDriveUsageAccountDetail", "ownerPrincipalName", files);
+        var day = date is { } d ? DateOnly.FromDateTime(d.UtcDateTime) : (DateOnly?)null;
+        return hidden
+            ? new Core.Migration.MigrationSizes(Array.Empty<Core.Migration.MigrationSize>(), day, Texts.T["migration.sizes.hidden"])
+            : new Core.Migration.MigrationSizes(mail.Keys.Union(files.Keys, StringComparer.OrdinalIgnoreCase)
+                .Select(a => new Core.Migration.MigrationSize(a, mail.TryGetValue(a, out var m) ? m : null, files.TryGetValue(a, out var f) ? f : null)).ToList(), day);
+    }
+
     public async Task<Core.Devices.CollaborationReading?> ReadCollaborationAsync(CancellationToken cancel)
     {
         var notes = new List<string>();
