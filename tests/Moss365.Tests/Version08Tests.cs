@@ -175,8 +175,8 @@ public sealed class Version08Tests : IDisposable
     {
         var d = TestData.AppEnvironment();
         var bo = d.SearchPerson("ad:bo.janssens")!; // department "cultuur " with a space
-        var v = new Moss365.Core.Analysis.Difference(bo, Moss365.Core.Analysis.DifferenceKind.AttributeDiffers, "Department", "cultuur ", "cultuur", "");
-        var w = Assert.Single(AttributePlans.Fix(d, TestData.Config(), v).Plan);
+        var alone = new HybridContext(Moss365.Core.Google.GoogleSource.Itself, false, Array.Empty<string>());
+        var w = Assert.Single(HybridPlans.Align(d, TestData.Config(), bo, nameof(UserDesired.Department), "cultuur ", alone).Plan);
         Assert.Equal("cultuur", w.P("department"));
         Assert.Equal("cultuur ", w.Previous!["department"]);
     }

@@ -74,6 +74,9 @@ public sealed class UserDesired
     public string? ExtensionAttribute14 { get; set; }
     public string? ExtensionAttribute15 { get; set; }
 
+    /// <summary>The same values once more, to change a few without touching the form.</summary>
+    public UserDesired Copy() => (UserDesired)MemberwiseClone();
+
     /// <summary>The names of the fifteen extension attributes, in order.</summary>
     public static IReadOnlyList<string> ExtensionFields { get; } = Enumerable.Range(1, 15).Select(i => "ExtensionAttribute" + i).ToArray();
 
@@ -240,7 +243,40 @@ public static class AttributePlans
         return list;
     }
 
-    public static PlanOutcome User(InventoryData data, OrganisationConfig config, Person p, UserDesired desired)
+    /// <summary>
+    /// The changed fields as a plan, each at its source: AD for an account from AD, Entra for a cloud account, and with
+    /// <paramref name="hybrid"/> (G5) the Google account where it is a source of its own, or where Entra follows from it.
+    /// </summary>
+    public static PlanOutcome User(InventoryData data, OrganisationConfig config, Person p, UserDesired desired, HybridContext? hybrid = null)
+    {
+        if (hybrid is null || p.Google is not { } google || p.IsGuest)
+        {
+            return OnOwnPlatform(data, config, p, desired);
+        }
+
+        // As it is spelled in the organisation, the same on every platform
+        if (desired.Department is { } spelled && config.SearchDepartment(spelled) is { } known)
+        {
+            desired.Department = known.Department;
+        }
+
+        var (own, inGoogle, notes) = HybridPlans.Split(p, desired, hybrid);
+        var nothing = Texts.T["plan.nothing-changed"];
+        var step = inGoogle is null ? PlanOutcome.Of(Array.Empty<Change>()) : Google.GooglePlans.Edit(data, google, inGoogle, hybrid.Google);
+        if (p.Ad is null && p.Entra is null)
+        {
+            return step.Plan.Count > 0 || step.Errors.Count > 0 || notes.Count > 0
+                ? new PlanOutcome(step.Plan, step.Errors.Concat(notes).ToList())
+                : PlanOutcome.Error(nothing);
+        }
+
+        var outcome = OnOwnPlatform(data, config, p, own);
+        var elsewhere = step.Plan.Count > 0 || step.Errors.Count > 0 || notes.Count > 0;
+        return new PlanOutcome(outcome.Plan.Concat(step.Plan).ToList(),
+            outcome.Errors.Where(e => !elsewhere || e != nothing).Concat(step.Errors).Concat(notes).ToList());
+    }
+
+    private static PlanOutcome OnOwnPlatform(InventoryData data, OrganisationConfig config, Person p, UserDesired desired)
     {
         if (p.Ad is null && p.Entra is null)
         {
@@ -550,43 +586,9 @@ public static class AttributePlans
         return new PlanOutcome(plan, errors);
     }
 
-    /// <summary>
-    /// Fixes a difference between AD and Entra in AD (for a synchronised account Entra then follows by itself): the
-    /// value without superfluous spaces, and a department as it is spelled in the organisation.
-    /// </summary>
-    public static PlanOutcome Fix(InventoryData data, OrganisationConfig config, Difference v)
-    {
-        if (v.Kind != DifferenceKind.AttributeDiffers || v.Person.Ad is null)
-        {
-            return PlanOutcome.Error(Texts.T["code.attribute-plans.only-an-attribute-of-an"]);
-        }
+    internal static string? Value(UserDesired g, string field) => (string?)typeof(UserDesired).GetProperty(field)!.GetValue(g);
 
-        // "Dienst (Department)" -> "Dienst"
-        var shortValue = v.Attribute.Split(" (")[0].Trim();
-        var field = Fields.FirstOrDefault(x => string.Equals(x.Name, shortValue, StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(x.Ad, v.Attribute, StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(x.Graph, v.Attribute, StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(x.Field, v.Attribute, StringComparison.OrdinalIgnoreCase));
-        if (field.Field is null)
-        {
-            return PlanOutcome.Error(Texts.T.Format("code.attribute-plans.the-app-cannot-correct", v.Attribute));
-        }
-
-        var value = string.Join(' ', v.AdValue.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        if (field.Field == nameof(UserDesired.Department) && config.SearchDepartment(value) is { } department)
-        {
-            value = department.Department;
-        }
-
-        var desired = new UserDesired();
-        typeof(UserDesired).GetProperty(field.Field)!.SetValue(desired, value);
-        var output = User(data, config, v.Person, desired);
-        return output.Plan.Count == 0
-            ? PlanOutcome.Error(Texts.T.Format("code.attribute-plans.ad-already-has-the-difference", value))
-            : output;
-    }
-
-    private static string? Value(UserDesired g, string field) => (string?)typeof(UserDesired).GetProperty(field)!.GetValue(g);
+    internal static void SetValue(UserDesired g, string field, string? value) => typeof(UserDesired).GetProperty(field)!.SetValue(g, value);
 
     /// <summary>A value a field can take (R21, checked while typing too): the usage location is two letters (ISO 3166),
     /// a phone number has only digits, spaces and + ( ) - . /, an employee id at most 16 characters (the limit of AD).</summary>

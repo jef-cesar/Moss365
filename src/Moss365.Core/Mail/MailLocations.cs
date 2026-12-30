@@ -131,9 +131,10 @@ public static class MailLocations
         => domain.Length is > 2 and <= 253 && domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.')
            && domain.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.') && !domain.Contains("..", StringComparison.Ordinal);
 
-    /// <summary>The address of a person: the mail address of Entra, else of AD, else the UPN.</summary>
+    /// <summary>The address of a person: the mail address of Entra, else of AD, else the UPN, else the address in
+    /// Google (someone who is only there).</summary>
     public static string? AddressOf(Person p)
-        => new[] { p.Entra?.Mail, p.Ad?.EmailAddress, p.Entra?.UserPrincipalName, p.Ad?.UserPrincipalName }
+        => new[] { p.Entra?.Mail, p.Ad?.EmailAddress, p.Entra?.UserPrincipalName, p.Ad?.UserPrincipalName, p.Google?.PrimaryEmail }
             .FirstOrDefault(a => !string.IsNullOrWhiteSpace(a) && a.Contains('@'))?.Trim();
 
     public static string? DomainOf(string? address)

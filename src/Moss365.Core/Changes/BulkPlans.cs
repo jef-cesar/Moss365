@@ -30,14 +30,14 @@ public static class BulkPlans
         }));
 
     /// <summary>Sets one attribute (e.g. office or department) to the same value for the selected users.</summary>
-    public static PlanOutcome Attribute(InventoryData data, OrganisationConfig config, IEnumerable<Person> persons, string field, string value)
+    public static PlanOutcome Attribute(InventoryData data, OrganisationConfig config, IEnumerable<Person> persons, string field, string value, HybridContext? hybrid = null)
     {
         var property = typeof(UserDesired).GetProperty(LegacyNames.CurrentProperty(field)) ?? throw new ArgumentException(Texts.T.Format("code.bulk-plans.unknown-field", field), nameof(field));
         return Together(persons.Select(p =>
         {
             var g = new UserDesired();
             property.SetValue(g, value);
-            var u = AttributePlans.User(data, config, p, g);
+            var u = AttributePlans.User(data, config, p, g, hybrid);
             return u.Plan.Count == 0 ? PlanOutcome.Error($"{p.Name}: {string.Join(" ", u.Errors)}") : u;
         }));
     }

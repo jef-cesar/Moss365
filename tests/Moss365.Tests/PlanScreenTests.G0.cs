@@ -32,7 +32,7 @@ public sealed partial class PlanScreenTests
 
             Assert.All(AdPages, p => Assert.Equal(hasAd, Fits(p)));
             Assert.All(Microsoft365Pages, p => Assert.Equal(hasMicrosoft365, Fits(p)));
-            Assert.Equal(hasAd && hasMicrosoft365, Fits("vergelijk"));
+            Assert.Equal(systems.Count() >= 2, Fits("vergelijk")); // G5: any two platforms
             Assert.Equal(hasAd || hasMicrosoft365, Fits("nieuw"));
             Assert.Equal(systems.Count() >= 2, Fits("koppelingen"));
             Assert.Equal(systems.Count() >= 2, Fits("bron"));
@@ -46,8 +46,8 @@ public sealed partial class PlanScreenTests
             {
                 var first = page.Split('/')[0];
                 var belongsElsewhere = (AdPages.Contains(first) && !hasAd) || (Microsoft365Pages.Contains(first) && !hasMicrosoft365)
-                                       || (first == "vergelijk" && !(hasAd && hasMicrosoft365)) || (first == "nieuw" && !(hasAd || hasMicrosoft365))
-                                       || (first is "koppelingen" or "bron" && systems.Count() < 2)
+                                       || (first == "nieuw" && !(hasAd || hasMicrosoft365))
+                                       || (first is "koppelingen" or "bron" or "vergelijk" && systems.Count() < 2)
                                        || (first == "bewaarde-logboeken" && !(hasMicrosoft365 || systems.HasGoogle()))
                                        || (GooglePages.Contains(first) && !systems.HasGoogle())
                                        || (first is "inrichten" or "licenties" && !(hasMicrosoft365 || systems.HasGoogle()));

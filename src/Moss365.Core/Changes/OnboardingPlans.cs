@@ -11,6 +11,9 @@ public sealed record GoogleOnboardingContext
 {
     public GoogleSource Source { get; init; } = GoogleSource.Itself;
     public Platform? GroupsFollow { get; init; }
+
+    /// <summary>Entra gets its users from Google (G5): a new person is made there, never in Entra.</summary>
+    public bool EntraFollows { get; init; }
     public IReadOnlyList<string> Domains { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> Parts { get; init; } = Array.Empty<string>();
     public IReadOnlyList<GoogleMembership>? MirrorGroups { get; init; }
@@ -26,6 +29,11 @@ public static class OnboardingPlans
 {
     public static NewUserProposal WithGoogle(NewUserProposal proposal, InventoryData data, OrganisationConfig config, NewUserRequest request, GoogleOnboardingContext google)
     {
+        if (google.EntraFollows && proposal.Now.Any(w => w.ChangeAction == ChangeAction.GraphCreateUser))
+        {
+            return proposal with { Errors = proposal.Errors.Append(Texts.T["new-user.entra.follows"]).ToList() };
+        }
+
         if (google.Source.FollowsFrom is { } from)
         {
             return proposal with { Warnings = proposal.Warnings.Append(Texts.T.Format("new-user.google.follows", Platforms.Name(from))).ToList() };

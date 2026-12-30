@@ -246,7 +246,7 @@ public sealed partial class ManagementState
             City = Then("City", current.City), Description = Then("Description", current.Description), LogonScript = Then("ScriptPath", current.LogonScript),
             Phone = Then("OfficePhone", current.Phone), Mobile = Then("MobilePhone", current.Mobile),
         };
-        var attributes = AttributePlans.User(Data, Config, p, desired);
+        var attributes = AttributePlans.User(Data, Config, p, desired, Hybrid);
         var plan = attributes.Plan.ToList();
         var errors = attributes.Errors.Where(e => !e.Contains("niets", StringComparison.OrdinalIgnoreCase)).ToList();
 
