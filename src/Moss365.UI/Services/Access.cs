@@ -25,7 +25,7 @@ public static class Access
             "toegangsreviews" => Permission.Security,
             "spiegel" or "functieprofielen" => Permission.CompareMirror,
             "nieuw" or "google-nieuw" or "uitstroom" or "gepland" or "opvolging" => Permission.Actions,
-            "opkuis" => Permission.Manage,
+            "opkuis" or "migratie" => Permission.Manage, // G5: following a migration
             "logonscripts" or "toestellen" or "samenwerking" or "rapporten" or "aanvragen" => Permission.View,
             "gastenverlenging" => Permission.InviteGuests,
             "sleutels" or "wachtwoorden" => Permission.Helpdesk,
@@ -66,6 +66,7 @@ public static class Access
             // G1: the logs of Google are kept too
             "bewaarde-logboeken" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
             "logonscripts" or "wachtwoorden" => hasAd,
+            "migratie" => Core.Migration.MigrationSteps.Fits(systems), // G5: between Google and Microsoft 365
             "samenwerking" or "gastenverlenging" => hasMicrosoft365,
             // G4: the licences of Google and their costs too
             "licenties" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),

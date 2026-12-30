@@ -285,6 +285,9 @@ public interface IGraphConnection
     /// <summary>Microsoft 365 groups and Teams (owners, activity) and SharePoint sites (storage, activity) (0.36).</summary>
     Task<Devices.CollaborationReading?> ReadCollaborationAsync(CancellationToken cancel) => Task.FromResult<Devices.CollaborationReading?>(null);
 
+    /// <summary>How big every mailbox and OneDrive is (G5), from the usage reports; null when this connection cannot read it.</summary>
+    Task<Migration.MigrationSizes?> ReadUserSizesAsync(CancellationToken cancel) => Task.FromResult<Migration.MigrationSizes?>(null);
+
     /// <summary>Microsoft Secure Score with its history and the actions that gain the most (0.34).</summary>
     Task<Security.SecureScoreReading?> ReadSecureScoreAsync(CancellationToken cancel) => Task.FromResult<Security.SecureScoreReading?>(null);
 
@@ -402,6 +405,9 @@ public interface IGoogleConnection
 
     /// <summary>The devices of Google (G4, part "Google devices"); null without it.</summary>
     Task<Devices.GoogleDevicesReading?> ReadDevicesAsync(IProgress<string>? progress, CancellationToken cancel) => Task.FromResult<Devices.GoogleDevicesReading?>(null);
+
+    /// <summary>How much Gmail and Drive every user has (G5, part "Google usage", Reports API); null without the part.</summary>
+    Task<Migration.MigrationSizes?> ReadUserSizesAsync(CancellationToken cancel) => Task.FromResult<Migration.MigrationSizes?>(null);
 
     /// <summary>Writes one file of an export of Vault to a stream (G3).</summary>
     Task DownloadExportAsync(Core.Google.GoogleExportFile file, Stream to, CancellationToken cancel) => throw new NotSupportedException(Texts.T["google.not-available"]);

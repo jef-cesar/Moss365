@@ -2,6 +2,31 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.48.0
+
+Several platforms side by side, and moving between them (step G5;
+[docs/hybrid-and-migration.md](docs/hybrid-and-migration.md)). Not yet tested with a real Workspace domain or a real
+migration (issue 19). There is still no 0.46.0 (the Exchange mailbox as PST, issue 45).
+
+- **Every change once, at the source.** *Bron van waarheid* now also asks whether the users of Entra come from Google,
+  which fields the synchronisation leaves out, and where people sign in. *Bewerken* is one form over AD, Entra and Google,
+  with the label of the platform per field; where they stand side by side, one change becomes a step on both. The same
+  for several users at once, job profiles and going back to an earlier value. A circle in the sources is refused.
+- **Differences over all three platforms**: *Verschillen tussen platformen* (was *AD tegenover Entra*) shows who is on
+  which platforms, an account that is off at the source and still on elsewhere, missing counterparts, a mailbox where the
+  mail does not live, and fields that differ. You choose the right value; the plan writes it at the source. It only ever
+  blocks an account, never turns one on.
+- **Following a migration** between Google Workspace and Microsoft 365, in both directions (new page *Migratie*): waves
+  with a day, the steps per person (account, licence, mail, files, checked) and for the organisation (domain, routing,
+  groups, MX records), seen by Moss365 where it can and otherwise ticked. The mail and files are copied by the tools of
+  Microsoft and Google; every step links to their guide. Every tick is in the change log.
+- **The size of mailboxes and files** on both sides, from the usage reports, to see how far a copy is. For Google with the
+  new part *Google-gebruik*, off by default and only reading.
+- **A compromised account** is now also blocked in Google: password, sessions, apps and recovery address, in the same plan.
+- **A password that does not help** is said: a new password in Google, or a Temporary Access Pass, for someone who signs in
+  somewhere else.
+- **Fixed**: four screens still said that Moss365 does not read or change Google Workspace yet.
+
 ## 0.47.0
 
 Google Workspace in the security checks, the devices, the licences and the access reviews (step G4;

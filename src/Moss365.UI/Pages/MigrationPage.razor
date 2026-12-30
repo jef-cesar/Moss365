@@ -1,0 +1,355 @@
+@page "/migratie"
+@inherits RefreshingPage
+@using Moss365.Core.Migration
+@using Moss365.Core.Mail
+@* Following a migration between Google Workspace and Microsoft 365 (G5): the steps of the tenant, the waves, the groups
+   and every person with what is done and what is next. The tools of Microsoft and Google copy the data; Moss365 sees
+   what it can, keeps what is ticked, and tells where the mail of each person lives meanwhile. *@
+
+<h1>@T["menu.migratie"]</h1>
+<p class="kb-zacht">@T["migration.intro"]</p>
+
+@if (!State.CanMigrate)
+{
+    <div class="kb-melding">@T["migration.needs"]</div>
+}
+else if (State.Migration is null || starting)
+{
+    <section class="kb-kaart" id="begin">
+        <h2>@T["migration.start"]</h2>
+        @foreach (var d in Enum.GetValues<MigrationDirection>())
+        {
+            <p><label><input type="radio" name="richting" checked="@(direction == d)" disabled="@(!MaySet)" @onchange="() => direction = d" /> @MigrationSteps.Name(d)</label></p>
+        }
+        <p class="kb-zacht">@T.Format("migration.start.default", MailLocations.Name(MigrationSteps.StartDefault(direction, State.MailSettings)))</p>
+        @if (MaySet)
+        {
+            <div class="kb-filters">
+                <button class="kb-knop kb-primair" @onclick="Start">@T["migration.start.button"]</button>
+                @if (starting) { <button class="kb-knop" @onclick="() => starting = false">@T["action.cancel"]</button> }
+            </div>
+        }
+        else
+        {
+            <p class="kb-zacht">@T["migration.start.role"]</p>
+        }
+    </section>
+}
+else if (State.MigrationNow is { } now)
+{
+    var moving = now.Moving;
+    <div class="kb-rij">
+        <span>
+            <PlatformLabel Platform="@MigrationSteps.FromPlatform(now.Plan.Direction)" /> <span aria-hidden="true">→</span> <PlatformLabel Platform="@MigrationSteps.ToPlatform(now.Plan.Direction)" />
+            @T.Format("migration.since", now.Plan.StartedAt.LocalDateTime.ToString("d"))
+        </span>
+        @if (now.Plan.EndedAt is { } ended)
+        {
+            <span class="kb-label">@T.Format("migration.ended-on", ended.LocalDateTime.ToString("d"))</span>
+        }
+        @if (MaySet)
+        {
+            @if (now.Plan.EndedAt is null)
+            {
+                <button class="kb-knop kb-klein" @onclick="() => State.EndMigration(true)">@T["migration.end"]</button>
+            }
+            else
+            {
+                <button class="kb-knop kb-klein" @onclick="() => State.EndMigration(false)">@T["migration.reopen"]</button>
+                <button class="kb-knop kb-klein" @onclick="() => starting = true">@T["migration.start-new"]</button>
+            }
+        }
+    </div>
+
+    <div class="kb-tegels" id="voortgang">
+        <button class="kb-tegel @(z.Step.Length == 0 ? "kb-actief" : null)" @onclick="() => Show(string.Empty)">
+            <div class="kb-tegel-getal">@moving.Count(r => r.Done) / @moving.Count</div><div>@T["migration.done"]</div>
+        </button>
+        @foreach (var s in MigrationSteps.Person)
+        {
+            var step = s;
+            <button class="kb-tegel @(z.Step == step.ToString() ? "kb-actief" : null)" @onclick="() => Show(step.ToString())" title="@T.Format("migration.tile.hint", MigrationSteps.Name(step))">
+                <div class="kb-tegel-getal">@moving.Count(r => r.Steps[step] != MigrationStatus.Open) / @moving.Count</div><div>@MigrationSteps.Name(step)</div>
+            </button>
+        }
+    </div>
+
+    <section class="kb-kaart" id="tenant">
+        <h2>@T["migration.tenant"]</h2>
+        <table class="kb-tabel">
+            <thead><tr><th>@T["migration.tenant.step"]</th><th>@T["migration.tenant.status"]</th><th>@T["migration.tenant.count"]</th><th>@T["migration.tenant.what"]</th></tr></thead>
+            <tbody>
+                @foreach (var s in now.Tenant)
+                {
+                    var step = s;
+                    <tr class="@(step.Status == MigrationStatus.Open ? null : "kb-zacht")">
+                        <td>@step.Name</td>
+                        <td>
+                            @if (step.ByHand && MayWork)
+                            {
+                                <label><input type="checkbox" checked="@(step.Status == MigrationStatus.Ticked)" disabled="@(!MaySet)" @onchange="e => State.TickTenantStep(step.Key, e.Value is true)" aria-label="@step.Name" /> @(step.Tick is { } t ? $"{t.By}, {t.At.LocalDateTime:d}" : null)</label>
+                            }
+                            else
+                            {
+                                <span class="@(step.Status == MigrationStatus.Open ? null : "kb-ok")">@(step.Status == MigrationStatus.Open ? null : "✓ ")@MigrationSteps.Name(step.Status)</span>
+                            }
+                        </td>
+                        <td>@step.Count</td>
+                        <td>
+                            @MigrationSteps.Help(step.Key, now.Plan.Direction)
+                            @if (step.Link is { } link)
+                            {
+                                @(" ")@if (link.StartsWith("https:", StringComparison.Ordinal)) { <a href="@link" target="_blank" rel="noopener">@T["migration.guide"]</a> } else { <a href="@link">@T["migration.open"]</a> }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (MayWork && State.CanCheckMail)
+        {
+            <div class="kb-filters"><button class="kb-knop" disabled="@busy" @onclick="CheckMx">@T["migration.check-mx"]</button></div>
+        }
+    </section>
+
+    <section class="kb-kaart" id="golven">
+        <h2>@T["migration.waves"]</h2>
+        <p class="kb-zacht">@T["migration.waves.why"]</p>
+        @if (now.Plan.Waves.Count > 0)
+        {
+            <table class="kb-tabel">
+                <thead><tr><th>@T["migration.wave"]</th><th>@T["migration.wave.date"]</th><th class="kb-getal">@T["migration.persons"]</th><th class="kb-getal">@T["migration.done"]</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var w in now.Plan.Waves)
+                    {
+                        var wave = w;
+                        var persons = moving.Where(r => r.Wave?.Id == wave.Id).ToList();
+                        <tr class="@(wave.Date < DateOnly.FromDateTime(DateTime.Today) && persons.Any(r => !r.Done) ? "kb-waarschuwing" : null)">
+                            <td>@wave.Name</td><td>@wave.Date?.ToString("d")</td><td class="kb-getal">@persons.Count</td><td class="kb-getal">@persons.Count(r => r.Done)</td>
+                            <td>@if (MaySet && MayWork) { <button class="kb-knop kb-klein" @onclick="() => State.RemoveWave(wave.Id)">@T["migration.wave.remove"]</button> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (MaySet && MayWork)
+        {
+            <div class="kb-filters">
+                <input class="kb-invoer" placeholder="@T["migration.wave.name"]" @bind="waveName" @bind:event="oninput" aria-label="@T["migration.wave.name"]" />
+                <input class="kb-invoer kb-smal" type="date" @bind="waveDate" aria-label="@T["migration.wave.date"]" />
+                <button class="kb-knop" disabled="@string.IsNullOrWhiteSpace(waveName)" @onclick="AddWave">@T["migration.wave.add"]</button>
+            </div>
+        }
+    </section>
+
+    <section class="kb-kaart" id="personen">
+        <h2>@T["migration.persons"]</h2>
+        <div class="kb-filters">
+            <label>
+                @T["migration.wave"]
+                <select class="kb-invoer" value="@z.Wave" @onchange="@(e => { z.Wave = e.Value?.ToString() ?? string.Empty; chosen.Clear(); })" aria-label="@T["migration.wave"]">
+                    <option value="">@T["migration.wave.all"]</option>
+                    @foreach (var w in now.Plan.Waves) { <option value="@w.Id">@w.Name</option> }
+                    <option value="-">@T["migration.wave.none"]</option>
+                </select>
+            </label>
+            <label><input type="checkbox" checked="@z.Stays" @onchange="@(e => { z.Stays = e.Value is true; chosen.Clear(); })" /> @T["migration.show-stays"]</label>
+            @if (MayWork)
+            {
+                <button class="kb-knop" disabled="@busy" @onclick="ReadSizes">@(busy ? T["migration.sizes.busy"] : T["migration.sizes.read"])</button>
+            }
+            @if (State.MigrationSizes is { } sizes)
+            {
+                <span class="kb-zacht">@T.Format("migration.sizes.of", sizes.Microsoft?.Date?.ToString("d") ?? "-", sizes.Google?.Date?.ToString("d") ?? "-")</span>
+            }
+        </div>
+        @if (note is not null) { <div class="kb-melding">@note</div> }
+
+        @if (chosen.Count > 0 && MayWork)
+        {
+            <div class="kb-filters" id="kies">
+                <strong>@T.Format("kb-table.0-chosen", chosen.Count)</strong>
+                @if (now.Plan.Waves.Count > 0)
+                {
+                    <select class="kb-invoer" @bind="toWave" aria-label="@T["migration.to-wave"]">
+                        @foreach (var w in now.Plan.Waves) { <option value="@w.Id">@w.Name</option> }
+                        <option value="">@T["migration.wave.none"]</option>
+                    </select>
+                    <button class="kb-knop" @onclick="() => Work(p => State.PutInWave(p, toWave))">@T["migration.to-wave"]</button>
+                }
+                <select class="kb-invoer" @bind="tick" aria-label="@T["migration.tick"]">
+                    @foreach (var s in MigrationSteps.Person.Where(MigrationSteps.ByHand)) { <option value="@s">@MigrationSteps.Name(s)</option> }
+                </select>
+                <button class="kb-knop" @onclick="() => Work(p => State.TickMigration(p, tick, true))">@T["migration.tick"]</button>
+                <button class="kb-knop" @onclick="() => Work(p => State.TickMigration(p, tick, false))">@T["migration.untick"]</button>
+                @if (MaySet)
+                {
+                    <button class="kb-knop" @onclick="() => confirming = true">@T.Format("migration.move-mail", MailLocations.Name(MigrationSteps.Target(now.Plan.Direction)))</button>
+                }
+                <button class="kb-knop" @onclick="() => Work(p => State.StayBehind(p, !z.Stays))">@T[z.Stays ? "migration.moves" : "migration.stays"]</button>
+            </div>
+            @if (confirming)
+            {
+                <div class="kb-melding" role="alertdialog" id="bevestig">
+                    @T.Format("migration.move-mail.confirm", chosen.Count, MailLocations.Name(MigrationSteps.Target(now.Plan.Direction)))
+                    @if (MigrationSteps.Warning(now.Rows.Where(r => chosen.Contains(r.Person.Key))) is { } warning) { <div class="kb-waarschuwing">@warning</div> }
+                    <div class="kb-filters">
+                        <button class="kb-knop kb-primair" @onclick="() => Work(State.MoveMail)">@T["migration.move-mail.yes"]</button>
+                        <button class="kb-knop" @onclick="() => confirming = false">@T["action.cancel"]</button>
+                    </div>
+                </div>
+            }
+        }
+
+        <KbTable Id="migratie" Items="Shown(now)" Columns="columns" DefaultSorting="persoon" Selectable="MayWork" KeyOf="r => r.Person.Key" Selected="chosen" SelectionChanged="_ => confirming = false" />
+    </section>
+
+    <section class="kb-kaart" id="groepen">
+        <h2>@T["migration.groups"]</h2>
+        <p class="kb-zacht">@T["migration.groups.why"]</p>
+        @if (now.Groups.Count == 0)
+        {
+            <p class="kb-zacht">@T["migration.groups.none"]</p>
+        }
+        else
+        {
+            <KbTable Id="migratie-groepen" Items="now.Groups" Columns="groupColumns" DefaultSorting="er" />
+        }
+    </section>
+}
+
+@code {
+    private MigrationDirection direction = MigrationDirection.ToMicrosoft365;
+    private bool starting;
+    private bool busy;
+    private bool confirming;
+    private string? note;
+    private string waveName = string.Empty;
+    private DateOnly? waveDate;
+    private string toWave = string.Empty;
+    private MigrationStep tick = MigrationStep.Mail;
+    private readonly HashSet<string> chosen = new();
+    private IReadOnlyList<Column<MigrationRow>> columns = Array.Empty<Column<MigrationRow>>();
+    private IReadOnlyList<Column<MigrationGroup>> groupColumns = Array.Empty<Column<MigrationGroup>>();
+
+    /// <summary>The choices of the list, kept while the app is open (Back, Forward, menu).</summary>
+    private sealed class Search { public string Step { get; set; } = string.Empty; public string Wave { get; set; } = string.Empty; public bool Stays { get; set; } }
+    private Search? _z;
+    private Search z => _z ??= State.PageState.Of<Search>("migratie");
+
+    /// <summary>The settings of the migration (direction, waves, steps of the tenant, where the mail lives).</summary>
+    private bool MaySet => State.Can(Permission.Settings) && !State.IsHistoric;
+
+    /// <summary>The persons (waves and ticks), while the migration runs.</summary>
+    private bool MayWork => State.Can(Permission.Manage) && !State.IsHistoric && State.Migrating;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        toWave = State.Migration?.Waves.FirstOrDefault()?.Id ?? string.Empty;
+        var list = new List<Column<MigrationRow>>
+        {
+            new() { Key = "persoon", Title = T["sign-in-list.user"], Cell = r => @<text><a href="@Searcher.Link(r.Person)">@r.Person.Name</a><div class="kb-zacht">@r.Person.Department</div></text>, SortBy = r => r.Person.Name },
+            new() { Key = "golf", Title = T["migration.wave"], Cell = r => @<text>@r.Wave?.Name</text>, SortBy = r => r.Wave?.Name ?? string.Empty },
+        };
+        foreach (var s in MigrationSteps.Person)
+        {
+            var step = s;
+            list.Add(new() { Key = step.ToString().ToLowerInvariant(), Title = MigrationSteps.Name(step), Cell = r => Mark(r.Steps[step]), SortBy = r => MigrationSteps.Name(r.Steps[step]) });
+        }
+
+        list.Add(new() { Key = "volgende", Title = T["migration.next"], Cell = r => @<text>@Next(r)</text>, SortBy = Next });
+        list.Add(new() { Key = "post", Title = T["migration.size.mail"], Number = true, Cell = r => @<text>@Sizes(r.From?.MailMb, r.To?.MailMb)</text>, SortBy = r => r.From?.MailMb, Text = r => Sizes(r.From?.MailMb, r.To?.MailMb) });
+        list.Add(new() { Key = "bestanden", Title = T["migration.size.files"], Number = true, Cell = r => @<text>@Sizes(r.From?.FilesMb, r.To?.FilesMb)</text>, SortBy = r => r.From?.FilesMb, Text = r => Sizes(r.From?.FilesMb, r.To?.FilesMb) });
+        columns = list;
+        groupColumns = new List<Column<MigrationGroup>>
+        {
+            new() { Key = "groep", Title = T["migration.group"], Cell = g => @<text>@g.Name</text>, SortBy = g => g.Name },
+            new() { Key = "adres", Title = T["google.user.email"], Cell = g => @<text>@g.Address</text>, SortBy = g => g.Address },
+            new() { Key = "er", Title = T["migration.group.there"], Cell = g => Mark(g.There ? MigrationStatus.Seen : MigrationStatus.Open), SortBy = g => MigrationSteps.Name(g.There ? MigrationStatus.Seen : MigrationStatus.Open) },
+        };
+    }
+
+    private static RenderFragment Mark(MigrationStatus status) => status == MigrationStatus.Open
+        ? @<span class="kb-zacht">@MigrationSteps.Name(status)</span>
+        : @<span class="kb-ok">✓ @MigrationSteps.Name(status)</span>;
+
+    private static string Next(MigrationRow r) => r.Stays ? T["migration.stays"] : r.Next is { } step ? MigrationSteps.Name(step) : T["migration.done"];
+
+    /// <summary>The size on the old and on the new platform: the copy grows towards it.</summary>
+    private static string Sizes(long? from, long? to) => from is null && to is null ? string.Empty : $"{Size(from)} → {Size(to)}";
+
+    private static string Size(long? mb) => mb switch
+    {
+        null => "?",
+        >= 1024 => $"{mb.Value / 1024.0:0.0} GB",
+        _ => $"{mb.Value} MB",
+    };
+
+    private IEnumerable<MigrationRow> Shown(MigrationState now) => now.Rows
+        .Where(r => r.Stays == z.Stays)
+        .Where(r => z.Wave.Length == 0 || (z.Wave == "-" ? r.Wave is null : r.Wave?.Id == z.Wave))
+        .Where(r => z.Step.Length == 0 || (Enum.TryParse<MigrationStep>(z.Step, out var step) && r.Steps[step] == MigrationStatus.Open));
+
+    /// <summary>The persons for whom this step is still open.</summary>
+    private void Show(string step)
+    {
+        z.Step = z.Step == step ? string.Empty : step;
+        chosen.Clear();
+    }
+
+    private void Start()
+    {
+        State.StartMigration(direction);
+        starting = false;
+    }
+
+    private void AddWave()
+    {
+        var wave = new MigrationWave(Guid.NewGuid().ToString("N"), waveName, waveDate);
+        State.SaveWave(wave);
+        toWave = wave.Id;
+        waveName = string.Empty;
+        waveDate = null;
+    }
+
+    private void Work(Action<IReadOnlyList<Person>> what)
+    {
+        var persons = State.MigrationNow?.Rows.Where(r => chosen.Contains(r.Person.Key)).Select(r => r.Person).ToList() ?? new List<Person>();
+        if (persons.Count > 0)
+        {
+            what(persons);
+        }
+
+        confirming = false;
+        chosen.Clear();
+    }
+
+    private async Task ReadSizes()
+    {
+        busy = true;
+        note = null;
+        try
+        {
+            note = await State.ReadMigrationSizesAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CheckMx()
+    {
+        busy = true;
+        note = null;
+        try
+        {
+            note = await State.CheckMailRoutesAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

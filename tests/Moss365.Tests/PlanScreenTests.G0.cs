@@ -36,6 +36,7 @@ public sealed partial class PlanScreenTests
             Assert.Equal(hasAd || hasMicrosoft365, Fits("nieuw"));
             Assert.Equal(systems.Count() >= 2, Fits("koppelingen"));
             Assert.Equal(systems.Count() >= 2, Fits("bron"));
+            Assert.Equal(hasMicrosoft365 && systems.HasGoogle(), Fits("migratie")); // G5
             Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("bewaarde-logboeken")); // G1: the Google logs too
             Assert.All(GooglePages, p => Assert.Equal(systems.HasGoogle(), Fits(p))); // G2
             Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("inrichten")); // U41: the wizard for Google too
@@ -48,6 +49,7 @@ public sealed partial class PlanScreenTests
                 var belongsElsewhere = (AdPages.Contains(first) && !hasAd) || (Microsoft365Pages.Contains(first) && !hasMicrosoft365)
                                        || (first == "nieuw" && !(hasAd || hasMicrosoft365))
                                        || (first is "koppelingen" or "bron" or "vergelijk" && systems.Count() < 2)
+                                       || (first == "migratie" && !(hasMicrosoft365 && systems.HasGoogle()))
                                        || (first == "bewaarde-logboeken" && !(hasMicrosoft365 || systems.HasGoogle()))
                                        || (GooglePages.Contains(first) && !systems.HasGoogle())
                                        || (first is "inrichten" or "licenties" && !(hasMicrosoft365 || systems.HasGoogle()));
@@ -82,12 +84,12 @@ public sealed partial class PlanScreenTests
         boxes[2].Change(true);
         Assert.Equal(TenantSystems.Both | TenantSystems.GoogleWorkspace, chosen);
 
-        // Only Google Workspace on: that box cannot be turned off, and the screen says what Google can do today
+        // Only Google Workspace on: that box cannot be turned off, and the screen says what Google needs
         cut.SetParametersAndRender(p => p.Add(x => x.Value, TenantSystems.GoogleWorkspace));
         boxes = cut.FindAll("input[type=checkbox]");
         Assert.True(boxes[2].HasAttribute("disabled"));
         Assert.False(boxes[0].HasAttribute("disabled"));
-        Assert.Contains("G1", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("eigen project in Google Cloud", cut.Markup, StringComparison.Ordinal);
         Assert.Equal("Active Directory, Microsoft 365 en Google Workspace", SystemsChoice.Text(TenantSystems.Both | TenantSystems.GoogleWorkspace));
         Assert.Equal("Google Workspace", SystemsChoice.Text(TenantSystems.GoogleWorkspace));
     }

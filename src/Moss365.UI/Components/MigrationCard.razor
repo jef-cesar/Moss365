@@ -1,0 +1,46 @@
+@using Moss365.Core.Migration
+@inject ManagementState State
+@* The steps of one person during a migration (G5): what Moss365 sees, and what can be ticked here. *@
+
+@if (State.Migrating && State.MigrationNow is { } now && now.Rows.FirstOrDefault(r => string.Equals(r.Person.Key, Person.Key, StringComparison.OrdinalIgnoreCase)) is { } row)
+{
+    <section class="kb-kaart" id="migratie">
+        <h2>@T["menu.migratie"] <PlatformLabel Platform="@MigrationSteps.FromPlatform(now.Plan.Direction)" /> <span aria-hidden="true">→</span> <PlatformLabel Platform="@MigrationSteps.ToPlatform(now.Plan.Direction)" /></h2>
+        @if (row.Stays)
+        {
+            <p class="kb-zacht">@T["migration.stays"]</p>
+        }
+        else
+        {
+            <p class="kb-zacht">
+                @(row.Wave is { } wave ? T.Format("migration.card.wave", wave.Name, wave.Date?.ToString("d") ?? "-") : T["migration.wave.none"])
+                @(" ")<a href="migratie">@T["migration.open"]</a>
+            </p>
+            <ul class="kb-lijst-plat">
+                @foreach (var s in MigrationSteps.Person)
+                {
+                    var step = s;
+                    var status = row.Steps[step];
+                    <li>
+                        @if (MigrationSteps.ByHand(step) && status is MigrationStatus.Open or MigrationStatus.Ticked && CanTick)
+                        {
+                            <label><input type="checkbox" checked="@(status == MigrationStatus.Ticked)" @onchange="e => State.TickMigration(new[] { Person }, step, e.Value is true)" /> @MigrationSteps.Name(step)</label>
+                            @if (now.Plan.Of(Person).Ticks.GetValueOrDefault(step) is { } tick) { @(" ")<span class="kb-zacht">@tick.By, @tick.At.LocalDateTime.ToString("d")</span> }
+                        }
+                        else
+                        {
+                            <span class="@(status == MigrationStatus.Open ? "kb-zacht" : "kb-ok")">@(status == MigrationStatus.Open ? "○" : "✓") @MigrationSteps.Name(step)</span> <span class="kb-zacht">@MigrationSteps.Name(status)</span>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (row.Done) { <p class="kb-ok">✓ @T["migration.card.done"]</p> }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Person Person { get; set; } = default!;
+
+    private bool CanTick => State.Can(Permission.Manage) && !State.IsHistoric;
+}

@@ -37,6 +37,10 @@ public static class GoogleParts
     /// part Gmail settings the computers with endpoint verification; only read.</summary>
     public const string Devices = "google-devices";
 
+    /// <summary>How much Gmail and Drive every user has (G5, the usage reports of the Reports API), for a migration; only
+    /// read.</summary>
+    public const string Usage = "google-usage";
+
     private const string Auth = "https://www.googleapis.com/auth/";
 
     /// <summary>
@@ -80,6 +84,7 @@ public static class GoogleParts
         new(Vault, new[] { Auth + "ediscovery", Auth + "devstorage.read_only" }, "vault.googleapis.com", "storage-api.googleapis.com"),
         new(Policies, new[] { Auth + "cloud-identity.policies.readonly" }, "cloudidentity.googleapis.com"),
         new(Devices, new[] { Auth + "admin.directory.device.mobile.readonly", Auth + "admin.directory.device.chromeos.readonly" }, "admin.googleapis.com", "cloudidentity.googleapis.com"),
+        new(Usage, new[] { Auth + "admin.reports.usage.readonly" }, "admin.googleapis.com"),
     };
 
     /// <summary>The engine refuses a change of a Google part that is off (as U25), also when a plan was made by hand.</summary>

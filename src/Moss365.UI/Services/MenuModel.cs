@@ -38,7 +38,7 @@ public static class MenuModel
         }),
         new MenuGroup("Werk", new MenuItem[]
         {
-            new("opkuis", "Opkuisronde"), new("aanvragen", "Aanvragen"), new("scripts", "Scripts"), new("gepland", "Gepland"), new("opvolging", "Opvolging"),
+            new("opkuis", "Opkuisronde"), new("aanvragen", "Aanvragen"), new("scripts", "Scripts"), new("gepland", "Gepland"), new("opvolging", "Opvolging"), new("migratie", "Migratie"),
         }),
     };
 

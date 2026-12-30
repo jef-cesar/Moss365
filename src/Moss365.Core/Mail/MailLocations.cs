@@ -50,6 +50,10 @@ public sealed record MailLocationSettings
     public IReadOnlyList<MailRoute> Routes { get; init; } = Array.Empty<MailRoute>();
 
     public DateTimeOffset? CheckedAt { get; init; }
+
+    /// <summary>During a migration (G5) the MX records say how the mail comes in, not where someone's mailbox is: then only
+    /// the default and what was chosen per person count.</summary>
+    public bool DomainsAside { get; init; }
 }
 
 /// <summary>Why a person's mail is where it is.</summary>
@@ -185,19 +189,23 @@ public static class MailLocations
     public static MailSystem DefaultOf(MailLocationSettings settings, TenantSystems systems)
         => settings.Default != MailSystem.Unknown ? settings.Default : ProposeDefault(settings.Routes, systems);
 
+    /// <summary>What was chosen for this person by hand, also from before another account was linked; else null.</summary>
+    public static MailSystem? ByHand(Person p, MailLocationSettings settings)
+        => p.Keys.Select(k => settings.Users.GetValueOrDefault(k)).FirstOrDefault(s => s != MailSystem.Unknown) is var s && s != MailSystem.Unknown ? s : null;
+
     /// <summary>
     /// Where the mail of a person lives, and why: chosen by hand, else the system of the domain of the person's address
     /// when that domain arrives elsewhere than the default (a second domain in another system), else the default.
     /// </summary>
     public static (MailSystem System, MailLocationReason Reason) Of(Person p, MailLocationSettings settings, TenantSystems systems)
     {
-        if (settings.Users.TryGetValue(p.Key, out var byHand) && byHand != MailSystem.Unknown)
+        if (ByHand(p, settings) is { } byHand)
         {
             return (byHand, MailLocationReason.ByHand);
         }
 
         var standard = DefaultOf(settings, systems);
-        if (DomainOf(AddressOf(p)) is { } domain
+        if (!settings.DomainsAside && DomainOf(AddressOf(p)) is { } domain
             && settings.Routes.FirstOrDefault(r => r.Error is null && string.Equals(r.Domain, domain, StringComparison.OrdinalIgnoreCase)) is { } route
             && route.System is MailSystem.ExchangeOnline or MailSystem.Gmail && route.System != standard)
         {

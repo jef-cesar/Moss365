@@ -91,6 +91,9 @@ else
         </section>
     }
 
+    @* During a migration: the steps of this person (G5) *@
+    @if (!person.IsGuest) { <MigrationCard Person="person" /> }
+
     @* The fields of AD and Entra; the Google account has its own editor in its section (G2) *@
     @if (State.Can(Permission.Manage) && !person.IsGuest && (person.Ad is not null || person.Entra is not null))
     {

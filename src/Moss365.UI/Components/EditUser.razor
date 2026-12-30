@@ -8,7 +8,7 @@
     <h2>
         @T["edit-user.edit-details"]
         <PlatformLabel Platform="@(viaAd ? Platform.ActiveDirectory : Platform.EntraId)" />
-        @if (viaAd && Person.Entra is not null) { <span class="kb-zacht kb-klein-tekst">@T["edit-user.entra-follows"]</span> }
+        @if (viaAd && Person.Entra is not null) { @(" ")<span class="kb-zacht kb-klein-tekst">@T["edit-user.entra-follows"]</span> }
     </h2>
     <p class="kb-zacht">@T.Format("edit-user.0-you-do-not-change", viaAd ? T["code.edit-user.this-account-comes-from-ad"] : T["code.edit-user.cloud-account-the-app-changes"])</p>
 

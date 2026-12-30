@@ -272,6 +272,13 @@ public sealed class Person
     /// <summary>The Google Workspace account of the person (G0; read from G1 on).</summary>
     public GoogleUser? Google { get; init; }
 
+    /// <summary>
+    /// The key of the person first, then the keys the person had while there was only one of these accounts: a person of
+    /// Google gets the key of Entra or AD as soon as that account is there (G5). What was kept by key is found with these.
+    /// </summary>
+    public IEnumerable<string> Keys => new[] { Key, Entra is { Id.Length: > 0 } e ? "entra:" + e.Id.ToLowerInvariant() : Key, Google is { Id.Length: > 0 } g ? "google:" + g.Id.ToLowerInvariant() : Key }
+        .Distinct(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>How the Google account was linked (G0, U32), when there is one.</summary>
     public Linking.LinkRule? GoogleLink { get; init; }
 
