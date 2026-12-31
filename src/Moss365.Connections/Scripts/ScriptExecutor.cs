@@ -40,10 +40,12 @@ public sealed class ScriptExecutor : IScriptExecutor
         _powerShell = powerShell ?? SearchPowerShell;
     }
 
+    private static string WorkFolder => Path.Combine(Path.GetTempPath(), "Moss365");
+
     public async Task<int> ExecuteAsync(ScriptCommand command, IProgress<ScriptEvent>? events, CancellationToken cancel)
     {
         var header = command.Script.Header;
-        var startup = await UnpackStartupAsync(cancel);
+        var startup = await EmbeddedScript.PlaceAsync("Startup.ps1", WorkFolder, cancel);
         var files = Path.Combine(command.RunFolder, "bestanden");
         Directory.CreateDirectory(files);
         var input = Path.Combine(command.RunFolder, "invoer.json");
@@ -213,8 +215,8 @@ public sealed class ScriptExecutor : IScriptExecutor
 
     public async Task<IReadOnlyList<ScriptEvent>> CheckAsync(string text, CancellationToken cancel)
     {
-        var startup = await UnpackStartupAsync(cancel);
-        var path = Path.Combine(Path.GetTempPath(), "Moss365", "controle-" + Guid.NewGuid().ToString("N") + ".ps1");
+        var startup = await EmbeddedScript.PlaceAsync("Startup.ps1", WorkFolder, cancel);
+        var path = Path.Combine(WorkFolder, "controle-" + Guid.NewGuid().ToString("N") + ".ps1");
         await File.WriteAllTextAsync(path, text, new UTF8Encoding(true), cancel);
         try
         {
@@ -252,18 +254,6 @@ public sealed class ScriptExecutor : IScriptExecutor
         catch (InvalidOperationException)
         {
         }
-    }
-
-    private static async Task<string> UnpackStartupAsync(CancellationToken cancel)
-    {
-        var folder = Path.Combine(Path.GetTempPath(), "Moss365");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, "Startup.ps1");
-        await using var source = typeof(ScriptExecutor).Assembly.GetManifestResourceStream("Startup.ps1")
-                               ?? throw new InvalidOperationException(Texts.T["code.script-executor.startup-ps1-is-missing-in"]);
-        await using var target = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
-        await source.CopyToAsync(target, cancel);
-        return path;
     }
 
     /// <summary>PowerShell 7 if present (or asked for), otherwise Windows PowerShell 5.1; outside Windows

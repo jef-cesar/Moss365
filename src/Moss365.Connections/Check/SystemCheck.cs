@@ -183,15 +183,7 @@ public sealed class SystemCheck : ISystemCheck
 
     private async Task<(string Version, IReadOnlyList<ModuleVersion> Modules, string? Installation)> RunScriptAsync(string path, string? install, CancellationToken cancel)
     {
-        Directory.CreateDirectory(_workFolder);
-        var script = Path.Combine(_workFolder, "Check.ps1");
-        await using (var source = typeof(SystemCheck).Assembly.GetManifestResourceStream("Check.ps1")
-                                ?? throw new InvalidOperationException(Texts.T["code.system-check.check-ps1-is-missing-in"]))
-        await using (var target = File.Create(script))
-        {
-            await source.CopyToAsync(target, cancel);
-        }
-
+        var script = await EmbeddedScript.PlaceAsync("Check.ps1", _workFolder, cancel);
         var output = Path.Combine(_workFolder, $"controle-{Guid.NewGuid():N}.json");
         try
         {

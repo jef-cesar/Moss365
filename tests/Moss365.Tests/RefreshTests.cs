@@ -265,6 +265,18 @@ public sealed class RefreshTests : IDisposable
         Assert.Equal("Gelukt RSAT", await check.InstallAsync("pwsh.exe", SystemCheck.Rsat, CancellationToken.None));
     }
 
+    /// <summary>The check can start while an earlier one still reads its script: Windows then lets nobody write that file.</summary>
+    [Fact]
+    public async Task TheCheckRunsWhileAnotherPowerShellReadsItsScript()
+    {
+        var starter = new JsonPowerShell("{\"PowerShell\":\"7.4.5\",\"Editie\":\"Core\",\"Modules\":[],\"Installatie\":\"Gelukt\"}");
+        var check = new SystemCheck(_ => starter, () => new[] { ("PowerShell 7", "pwsh.exe") }, workFolder: _folder);
+        Assert.Equal("Gelukt", await check.InstallAsync("pwsh.exe", "Microsoft.Graph.Users", CancellationToken.None));
+        using var reading = new FileStream(Path.Combine(_folder, "Check.ps1"), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal("Gelukt", await check.InstallAsync("pwsh.exe", "Microsoft.Graph.Users", CancellationToken.None));
+    }
+
     private sealed class JsonPowerShell(string json) : IPowerShellStarter
     {
         public List<string> Arguments { get; } = new();

@@ -20,6 +20,8 @@ real mailbox or with Outlook itself (issue 19). There is no 0.46.0: this step ca
   follow once the file is complete.
 - **The change log is written during a plan**, after every group of steps, and no longer only at the end: what was done is
   known, also when the app stops halfway.
+- **Fixed**: a script, the check of a script and the check of the PC could stop with "the process cannot access the file"
+  when another script was starting at the same moment, for example one of another tenant.
 
 ## 0.48.0
 

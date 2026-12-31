@@ -237,6 +237,30 @@ public sealed class ScriptExecutorTests : IDisposable
         Assert.Equal(2, errors[0].Rule);
     }
 
+    /// <summary>
+    /// A script of another tenant can be starting at the same moment: its PowerShell reads the startup that the app puts in
+    /// the work folder, and Windows then lets nobody write that file. The release build of 0.49.0 stopped on this.
+    /// </summary>
+    [Fact]
+    public async Task AScriptStartsWhileAnotherPowerShellReadsTheStartup()
+    {
+        if (!HasPowerShell.Value)
+        {
+            return;
+        }
+
+        var script = Script("Proef", "<#MOSS365\nName: Proef\n#>\n'klaar'\n");
+        Assert.Equal(0, (await Run(script)).Code);
+        var startup = Path.Combine(Path.GetTempPath(), "Moss365", "Startup.ps1");
+        var placed = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(startup, placed);
+        using var reading = new FileStream(startup, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(0, (await Run(script)).Code);
+        Assert.Empty(await new ScriptExecutor().CheckAsync("'ok'", CancellationToken.None));
+        Assert.Equal(placed, File.GetLastWriteTimeUtc(startup)); // not written again (only Windows refuses it)
+    }
+
     /// <summary>A real script from the library: first the preview (nothing removed), then for real (removed, with a log
     /// in the folder of the run).</summary>
     [Fact]
