@@ -24,7 +24,7 @@ public sealed partial class PlanScreenTests
 
         var cut = RenderComponent<SecurityChecksPage>();
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         Assert.Single(_factory.WasRead, w => w == "ad-security"); // two checks, one read
         Assert.Equal(CheckStatus.Problem, State.SecurityCheckResults["ad-groepen"].Status);
 
@@ -41,7 +41,7 @@ public sealed partial class PlanScreenTests
         Assert.Contains("geen NTLM", cut.Markup, StringComparison.Ordinal);
         cut.FindAll("section.kb-plan button").First(b => b.TextContent.StartsWith("Uitvoeren (", StringComparison.Ordinal)).Click();
         cut.FindAll("button").First(b => b.TextContent.StartsWith("Ja, uitvoeren", StringComparison.Ordinal)).Click();
-        cut.WaitForAssertion(() => Assert.Equal(2, _factory.Executed.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(2, _factory.Executed.Count));
         Assert.Equal("CN=Protected Users,CN=Users,DC=contoso,DC=local", _factory.Executed.Single(c => c.ChangeAction == ChangeAction.AdAddGroupMember).P("groepDn"));
         Assert.Equal("NotDelegated", _factory.Executed.Single(c => c.ChangeAction == ChangeAction.AdSetAccountFlag).P("vlag"));
     }
@@ -55,7 +55,7 @@ public sealed partial class PlanScreenTests
         _factory.AppRoles = new[] { "Moss365.Auditor" };
         var cut = RenderComponent<SecurityChecksPage>();
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.StartsWith("Oplossen als plan", StringComparison.Ordinal) || b.TextContent == "Begeleid");
         Assert.NotEmpty(State.SecurityCheckResults["ad-groepen"].Rows);
     }
@@ -67,7 +67,7 @@ public sealed partial class PlanScreenTests
         _factory.TenantSettings = TenantAdviceTests.Open() with { HasP1 = false };
         var cut = RenderComponent<SecurityChecksPage>();
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         var check = State.SecurityCheckResults["m365-instellingen"];
         Assert.Equal(CheckStatus.Problem, check.Status);
 
@@ -85,7 +85,7 @@ public sealed partial class PlanScreenTests
         Assert.DoesNotContain("uitzetten als tweede factor", cut.Markup, StringComparison.Ordinal);
         cut.FindAll("section.kb-plan button").First(b => b.TextContent.StartsWith("Uitvoeren (", StringComparison.Ordinal)).Click();
         cut.FindAll("button").First(b => b.TextContent.StartsWith("Ja, uitvoeren", StringComparison.Ordinal)).Click();
-        cut.WaitForAssertion(() => Assert.Contains(_factory.Executed, c => c.ChangeAction == ChangeAction.GraphUpdatePolicy && c.Target == "admin/sharepoint/settings"), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains(_factory.Executed, c => c.ChangeAction == ChangeAction.GraphUpdatePolicy && c.Target == "admin/sharepoint/settings"));
         Assert.Contains(_factory.Executed, c => c.Target == "policies/identitySecurityDefaultsEnforcementPolicy");
     }
 
@@ -97,7 +97,7 @@ public sealed partial class PlanScreenTests
         _factory.SmtpUsage = new Moss365.Core.Security.SmtpAuthUsage(new[] { "printer@test.be" }, false);
         var cut = RenderComponent<SecurityChecksPage>();
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         Assert.Single(_factory.WasRead, w => w == "exchange-organisatie"); // two checks, one read
         Assert.Equal(CheckStatus.Problem, State.SecurityCheckResults["exchange-instellingen"].Status);
         Assert.Equal(CheckStatus.Problem, State.SecurityCheckResults["maildomeinen"].Status);
@@ -108,7 +108,7 @@ public sealed partial class PlanScreenTests
         Assert.Contains("SMTP AUTH behouden voor printer@test.be", cut.Markup, StringComparison.Ordinal);
         cut.FindAll("section.kb-plan button").First(b => b.TextContent.StartsWith("Uitvoeren (", StringComparison.Ordinal)).Click();
         cut.FindAll("button").First(b => b.TextContent.StartsWith("Ja, uitvoeren", StringComparison.Ordinal)).Click();
-        cut.WaitForAssertion(() => Assert.Equal(new[] { "SmtpAuthPostvak", "SmtpAuth" }, _factory.Executed.Select(c => c.P("instelling"))), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(new[] { "SmtpAuthPostvak", "SmtpAuth" }, _factory.Executed.Select(c => c.P("instelling"))));
     }
 
     [Fact]

@@ -41,7 +41,7 @@ public sealed partial class PlanScreenTests
         Do(page, () => page.Find("input[aria-label='Tot en met']").Change("2030-01-31"));
 
         ConfirmSteady(page, () => page.FindAll("button").First(b => b.TextContent == "Plan maken").Click());
-        page.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleExportMailbox), TimeSpan.FromSeconds(10));
+        page.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleExportMailbox));
         Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.AdDisableAccount);
         Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleTransferData && w.P("naarId") == "g-nieuw");
         Assert.Contains(f.Executed, w => w.ChangeAction.ToString().StartsWith("Gmail", StringComparison.Ordinal));
@@ -55,7 +55,7 @@ public sealed partial class PlanScreenTests
         Assert.Equal("True", Assert.Single(later.Changes).P("suspended"));
 
         // What goes on at Google, on the same page: the export is saved in a folder of choice and then removed
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         var folder = Directory.CreateTempSubdirectory("moss365-map").FullName;
         try
         {
@@ -66,7 +66,7 @@ public sealed partial class PlanScreenTests
             Do(jobs, () => jobs.FindAll("button").First(b => b.TextContent == "Opslaan").Click());
             Do(jobs, () => jobs.Find("input[aria-label='Map voor de mailbox']").Input(folder));
             Do(jobs, () => jobs.FindAll("button").Last(b => b.TextContent == "Opslaan").Click());
-            jobs.WaitForAssertion(() => Assert.Contains("mailbox.zip", jobs.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+            jobs.WaitForAssertion(() => Assert.Contains("mailbox.zip", jobs.Markup, StringComparison.Ordinal));
             Assert.Equal("pst", File.ReadAllText(Path.Combine(folder, "mailbox.zip")));
             var line = s.ChangeLog.Recent(5).Single(l => l.ChangeAction == "MailboxExport");
             Assert.Contains("mailbox.zip: ", line.Parameters["sha256"], StringComparison.Ordinal);
@@ -95,7 +95,7 @@ public sealed partial class PlanScreenTests
         Do(page, () => Field(page, "Kantoor", "select").Change("gemeentehuis"));
         Tick(page, "Ook een account maken in Google Workspace");
         ConfirmSteady(page, () => page.FindAll("button").First(b => b.TextContent == "Voorbeeld").Click());
-        page.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleCreateUser), TimeSpan.FromSeconds(10));
+        page.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleCreateUser));
         var ad = f.Executed.Single(w => w.ChangeAction == ChangeAction.AdCreateUser);
         var google = f.Executed.Single(w => w.ChangeAction == ChangeAction.GoogleCreateUser);
         Assert.Equal(ad.Id, google.DependentOf);

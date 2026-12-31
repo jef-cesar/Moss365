@@ -89,7 +89,7 @@ public sealed partial class PlanScreenTests
         Do(cut, () => cut.Find("input[placeholder='Filter op naam of kenmerk']").Input(cas.Person.Name));
         Do(cut, () => cut.FindAll("table[data-lijst='vergelijk'] tbody tr").First(r => r.TextContent.Contains("Dienst", StringComparison.Ordinal)).QuerySelector("button")!.Click());
         ConfirmSteady(cut, () => { if (cut.FindAll("#kiezen .kb-primair") is { Count: > 0 } b) b[0].Click(); });
-        cut.WaitForAssertion(() => Assert.NotEmpty(factory.Executed), TimeSpan.FromSeconds(20));
+        cut.WaitForAssertion(() => Assert.NotEmpty(factory.Executed));
         Assert.Contains(factory.Executed, w => w.ChangeAction == ChangeAction.GoogleUpdateUser && w.Target == "g-cas" && w.P("department") == "gezinszorg");
     }
 
@@ -164,13 +164,13 @@ public sealed partial class PlanScreenTests
         // The account appears in Google with the next reading: seen by itself
         factory.GoogleFake = new FakeGoogleConnection(before) { Writer = factory, Sizes = new MigrationSizes(new[] { new MigrationSize("cas.vos@test.be", 1900, 0) }, new DateOnly(2026, 12, 26)) };
         Assert.True(s.StartLoading(LoadKind.Google));
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         Assert.Equal((MigrationStatus.Seen, MigrationStep.Licence), (Row().Steps[MigrationStep.Account], Row().Next!.Value));
         Tick(MigrationStep.Licence);
 
         // The sizes on both sides show that the copy is nearly complete; nothing in OneDrive, so no files to move
         Do(cut, () => cut.FindAll("#personen button").First(b => b.TextContent.Trim() == "Groottes lezen").Click());
-        cut.WaitForAssertion(() => Assert.Contains("2,0 GB", cut.Markup.Replace("2.0 GB", "2,0 GB", StringComparison.Ordinal), StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Assert.Contains("2,0 GB", cut.Markup.Replace("2.0 GB", "2,0 GB", StringComparison.Ordinal), StringComparison.Ordinal));
         Assert.Equal((2048L, 1900L), (Row().From!.MailMb!.Value, Row().To!.MailMb!.Value));
         Assert.Equal(MigrationStatus.NotNeeded, Row().Steps[MigrationStep.Files]);
 

@@ -64,7 +64,7 @@ public sealed partial class PlanScreenTests
 
     private void WaitOnScript()
     {
-        var until = DateTime.Now.AddSeconds(10);
+        var until = DateTime.Now + TestSettings.Patience;
         while (State.ScriptBusy && DateTime.Now < until)
         {
             Thread.Sleep(20);

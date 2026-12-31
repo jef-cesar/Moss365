@@ -15,7 +15,7 @@ public sealed partial class PlanScreenTests
         Assert.True(State.StartLoading(LoadKind.Everything));
 
         // After a short time the three lanes run at the same time; the menu shows "3 busy"
-        var until = DateTime.Now.AddSeconds(5);
+        var until = DateTime.Now + TestSettings.Patience;
         while (State.Job!.Steps.Count(s => s.Status == StepStatus.Busy) < 3 && DateTime.Now < until)
         {
             Thread.Sleep(10);

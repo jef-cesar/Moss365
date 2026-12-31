@@ -120,7 +120,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal));
 
         cut.Find("#een-lijst button[aria-label='LAPTOP-1 openen']").Click();
         Assert.Contains("Latitude 5440", cut.Find("#toestel").TextContent, StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public sealed partial class PlanScreenTests
         _factory.AppRoles = new[] { "Moss365.Helpdesk" };
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal));
 
         cut.Find("#een-lijst button[aria-label='LAPTOP-1 openen']").Click();
         Assert.Contains(cut.FindAll("#toestel button"), b => b.TextContent == "Herstarten");
@@ -222,7 +222,7 @@ public sealed partial class PlanScreenTests
 
         var devices = RenderComponent<DevicesPage>();
         devices.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        devices.WaitForAssertion(() => Assert.NotNull(State.IntuneDevices), TimeSpan.FromSeconds(5));
+        devices.WaitForAssertion(() => Assert.NotNull(State.IntuneDevices));
 
         var card = RenderComponent<UserDevicesCard>(p => p.Add(c => c.Person, an));
         var row = Assert.Single(card.FindAll("tbody tr"));
