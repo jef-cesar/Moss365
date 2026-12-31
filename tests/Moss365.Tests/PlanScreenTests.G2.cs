@@ -27,7 +27,7 @@ public sealed partial class PlanScreenTests
         s.Settings.GoogleDomain = "test.be";
         s.Settings.GoogleClientId = "client-1.apps.googleusercontent.com";
         Assert.True(s.StartLoading(LoadKind.Everything));
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         var ctx = new Bunit.TestContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(s);
@@ -40,7 +40,7 @@ public sealed partial class PlanScreenTests
     private static IRenderedComponent<TPage> Settled<TPage>(Bunit.TestContext ctx, ManagementState s, Func<IRenderedComponent<TPage>> render)
         where TPage : Microsoft.AspNetCore.Components.IComponent
     {
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         return render();
     }
 

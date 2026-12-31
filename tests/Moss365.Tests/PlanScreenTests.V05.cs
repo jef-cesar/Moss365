@@ -249,7 +249,7 @@ public sealed partial class PlanScreenTests
 
     private void WaitOnTask()
     {
-        var until = DateTime.Now.AddSeconds(10);
+        var until = DateTime.Now + TestSettings.Patience;
         while (State.TaskBusy && DateTime.Now < until)
         {
             Thread.Sleep(20);

@@ -98,7 +98,7 @@ public sealed partial class PlanScreenTests
 
         // Only the AD read runs, no Exchange
         Assert.True(s.StartLoading(LoadKind.Everything));
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         Thread.Sleep(100);
         Assert.Equal("Live: AD", s.SnapshotList()[^1].Source);
 

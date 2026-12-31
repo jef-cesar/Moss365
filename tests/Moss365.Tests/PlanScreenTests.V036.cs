@@ -94,7 +94,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("PC-OUD", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("PC-OUD", cut.Markup, StringComparison.Ordinal));
         Assert.Contains("niet meer ondersteund", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("GSM-BO", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("PC-NIEUW</td><td>Windows 11 Pro</td><td class=\"kb-zacht\">Werkposten</td><td>", cut.Markup, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Alle toestellen in één lijst", cut.Markup, StringComparison.Ordinal));
         Assert.Contains("hybride gekoppeld", cut.Markup, StringComparison.Ordinal);
 
         // LAPTOP-OUD is in Intune without a record in Entra
@@ -124,7 +124,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<CollaborationPage>();
         cut.FindAll("button").First(b => b.TextContent == "Teams en SharePoint lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("geen eigenaar", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("geen eigenaar", cut.Markup, StringComparison.Ordinal));
         Assert.Contains("ook met een link zonder aanmelding", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("sites/oud", cut.Markup, StringComparison.Ordinal);
     }

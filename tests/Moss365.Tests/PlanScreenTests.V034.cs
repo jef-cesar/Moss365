@@ -88,7 +88,7 @@ public sealed partial class PlanScreenTests
         Assert.Contains("Nog niet berekend", cut.Markup, StringComparison.Ordinal);
 
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         var before = State.HardeningScore;
         Assert.NotNull(before);
         cut.WaitForAssertion(() => Assert.Contains(" / 100", cut.Markup, StringComparison.Ordinal));
@@ -129,14 +129,14 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<SecurityChecksPage>();
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
 
         // "Password not required" on oud.account: a plan to turn it off, run after confirming
         cut.FindAll("button").First(b => b.TextContent == "Oplossen als plan (1)").Click();
         Assert.Contains("wachtwoord niet vereist", cut.Markup, StringComparison.Ordinal);
         cut.FindAll("section.kb-plan button").First(b => b.TextContent.StartsWith("Uitvoeren (", StringComparison.Ordinal)).Click();
         cut.FindAll("button").First(b => b.TextContent.StartsWith("Ja, uitvoeren", StringComparison.Ordinal)).Click();
-        cut.WaitForAssertion(() => Assert.Contains(_factory.Executed, c => c.ChangeAction == Moss365.Core.Changes.ChangeAction.AdSetAccountFlag && c.TargetName == "oud.account"), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains(_factory.Executed, c => c.ChangeAction == Moss365.Core.Changes.ChangeAction.AdSetAccountFlag && c.TargetName == "oud.account"));
         var done = _factory.Executed.Single(c => c.ChangeAction == Moss365.Core.Changes.ChangeAction.AdSetAccountFlag);
         Assert.Equal("False", done.Parameters["aan"]);
     }
@@ -187,7 +187,7 @@ public sealed partial class PlanScreenTests
         var cut = RenderComponent<SecurityChecksPage>();
         cut.Find("input[type=checkbox]").Change(true); // with inbox rules
         cut.FindAll("button").First(b => b.TextContent == "Alles nakijken").Click();
-        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(State.SecurityCheckList().Count, State.SecurityCheckResults.Count));
         Assert.Single(_factory.WasRead, w => w == "apps"); // one round reads the app registrations once, for two checks
         Assert.Equal(CheckStatus.Problem, State.SecurityCheckResults["doorsturen"].Status);
         Assert.Equal(CheckStatus.Problem, State.SecurityCheckResults["app-geheimen"].Status);

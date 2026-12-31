@@ -164,7 +164,7 @@ public sealed partial class PlanScreenTests
         EntraFilled();
         var cut = RenderComponent<ServiceHealthCard>();
         cut.FindAll("button").First(b => b.TextContent == "Status lezen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Exchange Online", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Exchange Online", cut.Markup, StringComparison.Ordinal));
         Assert.Contains("1 dienst(en) met een probleem", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("wordt onderzocht", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("Oude verificatie stopt", cut.Markup, StringComparison.Ordinal);

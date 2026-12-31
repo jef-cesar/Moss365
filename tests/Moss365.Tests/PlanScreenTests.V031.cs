@@ -49,7 +49,7 @@ public sealed partial class PlanScreenTests
         s.Settings.TenantId = "tenant";
         s.Settings.ClientId = "client";
         Assert.True(s.StartLoading(LoadKind.Everything));
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         hub.Update(hub.CurrentTenant with { Systems = TenantSystems.Microsoft365 });
 
         using var ctx = new Bunit.TestContext();

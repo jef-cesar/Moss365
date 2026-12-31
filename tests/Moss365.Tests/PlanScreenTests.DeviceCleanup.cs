@@ -16,7 +16,7 @@ public sealed partial class PlanScreenTests
     {
         var cut = RenderComponent<DevicesPage>();
         cut.FindAll("button").First(b => b.TextContent == "Toestellen lezen").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(State.IntuneDevices), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.NotNull(State.IntuneDevices));
         return cut;
     }
 
@@ -67,7 +67,7 @@ public sealed partial class PlanScreenTests
         Assert.Contains("Nalevingsbeleid Moss365 basis Windows maken (nog niet toegewezen)", cut.Find("#naleving").TextContent, StringComparison.Ordinal);
         Assert.Contains("zonder toewijzing", cut.Find("#naleving").TextContent, StringComparison.Ordinal);
         RunPlan(cut, "#naleving");
-        cut.WaitForAssertion(() => Assert.Equal(ChangeAction.IntuneCreateCompliancePolicy, Assert.Single(_factory.Executed).ChangeAction), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(ChangeAction.IntuneCreateCompliancePolicy, Assert.Single(_factory.Executed).ChangeAction));
 
         // On a date in the past there is no compliance (it is not in the snapshots), and no plan for old devices
         Assert.NotNull(State.Compliance);
@@ -113,11 +113,11 @@ public sealed partial class PlanScreenTests
 
         cut.Find("#te-verwijderen input[aria-label='PC-UIT']").Change(true);
         cut.FindAll("#opkuis button").First(b => b.TextContent == "1 toestel(len) verwijderen").Click();
-        cut.WaitForAssertion(() => Assert.Contains("2 BitLocker-herstelsleutel(s)", cut.Find("#opkuis").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("2 BitLocker-herstelsleutel(s)", cut.Find("#opkuis").TextContent, StringComparison.Ordinal));
         Assert.Contains("Het record van PC-UIT verwijderen uit Intune", cut.Find("#opkuis").TextContent, StringComparison.Ordinal);
         Assert.Contains("bitlocker-count:e-uit", _factory.WasRead);
         RunPlan(cut, "#opkuis");
-        cut.WaitForAssertion(() => Assert.Equal(new[] { ChangeAction.IntuneDeleteDevice, ChangeAction.GraphDeleteDevice }, _factory.Executed.Select(c => c.ChangeAction)), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Equal(new[] { ChangeAction.IntuneDeleteDevice, ChangeAction.GraphDeleteDevice }, _factory.Executed.Select(c => c.ChangeAction)));
     }
 
     [Fact]
@@ -169,14 +169,14 @@ public sealed partial class PlanScreenTests
         cut.Find("#een-lijst button[aria-label='LAPTOP-1 openen']").Click();
         Assert.Contains("Haalt niet: Basis Windows", cut.Find("#toestel").TextContent, StringComparison.Ordinal);
         cut.FindAll("#toestel button").First(b => b.TextContent == "Instellingen lezen die het niet haalt").Click();
-        cut.WaitForAssertion(() => Assert.Contains("BitLocker vereist", cut.Find("#toestel-naleving").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("BitLocker vereist", cut.Find("#toestel-naleving").TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain("Firewall", cut.Find("#toestel-naleving").TextContent, StringComparison.Ordinal);
         Assert.Equal("sleutels?toestel=LAPTOP-1", cut.Find("#toestel a[href^='sleutels']").GetAttribute("href"));
 
         // The keys page searches the device at once; showing a key still takes a click (and goes to the access log)
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("sleutels?toestel=PC-100");
         var keys = RenderComponent<Keys>();
-        keys.WaitForAssertion(() => Assert.Contains("PC-100", keys.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        keys.WaitForAssertion(() => Assert.Contains("PC-100", keys.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain("333333-444444", keys.Markup, StringComparison.Ordinal);
     }
 }

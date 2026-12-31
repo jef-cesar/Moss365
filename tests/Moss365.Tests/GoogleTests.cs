@@ -114,7 +114,7 @@ public sealed class GoogleTests
         var signIn = new GoogleSignIn(new HttpClient(google), "client-1", "secret-1", "example.com", status, withoutWindow: false, scopes, cache);
         try
         {
-            await signIn.TokenAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+            await signIn.TokenAsync(CancellationToken.None).WaitAsync(TestSettings.Patience);
             return (signIn, google, null);
         }
         catch (InvalidOperationException ex)

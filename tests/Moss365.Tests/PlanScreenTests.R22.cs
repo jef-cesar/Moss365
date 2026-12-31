@@ -173,7 +173,7 @@ public sealed partial class PlanScreenTests
         Assert.True(saving.Busy);
 
         step.SetResult();
-        await saving.Done.WaitAsync(TimeSpan.FromSeconds(10));
+        await saving.Done.WaitAsync(TestSettings.Patience);
         Assert.Equal(ResultStatus.Succeeded, saving.Result!.Status);
         Assert.Equal(ChangeAction.ExchangeRemoveMailboxPermission, f.Executed[^1].ChangeAction);
         await Task.Delay(100);
@@ -198,7 +198,7 @@ public sealed partial class PlanScreenTests
         page.WaitForAssertion(() => Assert.Contains(chosen, page.Find("#pst-bestand").TextContent, StringComparison.Ordinal));
         Tick(page, "Licenties");
         Do(page, () => Starting(page, "Plan maken").Click());
-        page.WaitForAssertion(() => Assert.Contains("De mail, de agenda en de contactpersonen bewaren", page.Find("section.kb-plan").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        page.WaitForAssertion(() => Assert.Contains("De mail, de agenda en de contactpersonen bewaren", page.Find("section.kb-plan").TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain("tijdelijk toegang geven", page.Find("section.kb-plan").TextContent, StringComparison.Ordinal);
     }
 

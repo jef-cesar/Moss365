@@ -97,7 +97,7 @@ public sealed partial class PlanScreenTests
         s.Settings.GoogleDomain = "test.be";
         s.Settings.GoogleClientId = "client-1.apps.googleusercontent.com";
         Assert.True(s.StartLoading(LoadKind.Everything));
-        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TimeSpan.FromSeconds(20)));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
         Assert.Equal(1, fake.Reads);
         Assert.Equal(2, s.Data.GoogleUsers.Count);
         Assert.Single(s.Data.GoogleGroups);
