@@ -240,7 +240,7 @@ public sealed partial class TenantHub
     private void Reencrypt(TenantInfo tenant, byte[]? newKey)
     {
         var state = Open(tenant);
-        if (state.TaskBusy || state.ScriptBusy)
+        if (state.AnythingBusy)
         {
             throw new InvalidOperationException(Texts.T["code.tenant-hub-encryption.wait-until-the-task-or"]);
         }

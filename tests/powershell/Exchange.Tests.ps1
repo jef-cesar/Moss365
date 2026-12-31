@@ -511,6 +511,7 @@ Describe 'Register-App.ps1' {
         $OnderdeelRechten['authentication-methods'] | Should -Be @('Policy.ReadWrite.AuthenticationMethod')
         $OnderdeelRechten['pim'] | Should -Be @('RoleEligibilitySchedule.ReadWrite.Directory', 'RoleAssignmentSchedule.ReadWrite.Directory')
         $OnderdeelRechten['sharepoint-settings'] | Should -Be @('SharePointTenantSettings.ReadWrite.All')
+        $OnderdeelRechten['mailbox-export'] | Should -Be @('Mail.Read.Shared', 'Contacts.Read.Shared')
         $code = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\src\Moss365.Core\Setup\PermissionParts.cs') -Raw
         foreach ($k in $OnderdeelRechten.Keys) {
             $code | Should -Match ([regex]::Escape("`"$k`""))

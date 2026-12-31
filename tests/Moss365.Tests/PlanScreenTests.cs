@@ -641,6 +641,10 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
     {
         public List<Change> Executed { get; } = new();
 
+        /// <summary>Whether the administrator can read a mailbox, and what saving one does (R22).</summary>
+        public bool? CanReadMailbox { get; set; } = false;
+        public Func<Change, IProgress<string>?, CancellationToken, Task<ChangeResult>>? SaveMailbox { get; set; }
+
         /// <summary>The NETLOGON share in tests (0.32).</summary>
         public Moss365.Core.LogonScripts.ILogonScriptShare? Share { get; set; }
 
@@ -906,6 +910,12 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
 
         public string? SignedInAs => "beheerder@test.be";
 
+        public Task<bool?> CanReadMailboxAsync(string mailbox, CancellationToken cancel)
+        {
+            f.Read("mailbox-toegang:" + mailbox);
+            return Task.FromResult(f.CanReadMailbox);
+        }
+
         public IReadOnlyList<string>? AppRoles => f.AppRoles;
 
         public Task<GraphData> ReadAsync(IProgress<string>? progress, CancellationToken cancel) => ReadAsync(null, progress, cancel);
@@ -972,6 +982,12 @@ public sealed partial class PlanScreenTests : TestContext, IDisposable
 
         public Task<IReadOnlyList<GraphOwner>> ReadOwnersAsync(string groupId, CancellationToken cancel)
             => Task.FromResult<IReadOnlyList<GraphOwner>>(new[] { new GraphOwner("e-bo", "bo janssens", "bo.janssens@test.be") });
+
+        /// <summary>Saving a mailbox (R22) goes through the test; the rest as always.</summary>
+        public async Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, IProgress<string>? progress, CancellationToken cancel)
+            => f.SaveMailbox is { } save && changes is [{ ChangeAction: ChangeAction.ExchangeExportMailbox } one]
+                ? new[] { await save(one, progress, cancel) }
+                : await f.Run(changes);
 
         public Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, CancellationToken cancel) => f.Run(changes);
     }

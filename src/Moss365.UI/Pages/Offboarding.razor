@@ -2,6 +2,7 @@
 @page "/uitstroom/{Key}"
 @inject ManagementState State
 @inject NavigationManager Nav
+@inject IAppEnvironment Env
 @using Moss365.Core.Google
 @using Moss365.Core.Mail
 @* A leaver over all their platforms in one plan (G3): the same choices for AD, Microsoft 365 and Google Workspace. *@
@@ -54,6 +55,10 @@
             <label><input type="checkbox" checked="@options.AutoReply" @onchange="e => SetReply(e.Value is true)" /> @T["offboarding.auto-reply"]</label>
             <label><input type="checkbox" @bind="options.ForwardToSuccessor" @bind:after="Clear" /> @T["offboarding.forward"]</label>
             <label><input type="checkbox" @bind="options.MailboxAccess" @bind:after="Clear" /> @T["offboarding.mailbox-access"]</label>
+            @if (InExchange)
+            {
+                <label><input type="checkbox" checked="@options.ExportMailbox" @onchange="e => SetExport(e.Value is true)" disabled="@(!State.MailboxExportOn)" /> @T["offboarding.export.exchange"]</label>
+            }
             @if (person.Google is not null)
             {
                 <label><input type="checkbox" @bind="options.TransferData" @bind:after="Clear" disabled="@(!PartOn(Moss365.Core.Setup.GoogleParts.DataTransfer))" /> @T["offboarding.transfer"]</label>
@@ -65,6 +70,24 @@
         </div>
         @if (person.Google is not null && !PartOn(Moss365.Core.Setup.GoogleParts.DataTransfer)) { <p class="kb-zacht">@T["google.transfer.part-off"]</p> }
         @if (person.Google is not null && MailPlatform == Platform.Gmail && !PartOn(Moss365.Core.Setup.GoogleParts.Vault)) { <p class="kb-zacht">@T["google.export.part-off"]</p> }
+        @if (InExchange && !State.MailboxExportOn)
+        {
+            <p class="kb-zacht">@T["mailbox-export.part-off"] <a href="inrichten">@T["menu.inrichten"]</a></p>
+        }
+        else if (InExchange && options.ExportMailbox)
+        {
+            <div class="kb-filters" id="pst-bestand">
+                @if (Env.CanChooseFile)
+                {
+                    <span>@T["mailbox-export.file"]: <strong>@options.ExportPath</strong></span>
+                    <button class="kb-knop kb-klein" @onclick="() => ChooseFile()">@T["offboarding.export.change"]</button>
+                }
+                else
+                {
+                    <label>@T["mailbox-export.file"] <input class="kb-invoer kb-breed" @bind="options.ExportPath" @bind:after="Clear" aria-label="@T["mailbox-export.file"]" /></label>
+                }
+            </div>
+        }
         @if (options.AutoReply)
         {
             <label>@T["offboarding.reply.text"]
@@ -130,6 +153,8 @@
     }
 }
 
+<TemporaryAccessCard />
+
 @if (State.HasGoogle)
 {
     <GoogleLeaverJobs Round="round" />
@@ -153,6 +178,35 @@
     }
 
     private Platform? MailPlatform => person is null ? null : MailLocations.PlatformOf(State.MailOf(person).System);
+
+    private bool InExchange => MailPlatform == Platform.ExchangeOnline && person?.Entra is not null;
+
+    /// <summary>Turning it on asks right away where the file goes (R22); without a place it goes off again.</summary>
+    private async Task SetExport(bool on)
+    {
+        options.ExportMailbox = on;
+        Clear();
+        if (on && Env.CanChooseFile)
+        {
+            await Task.Yield();
+            if (!ChooseFile() && string.IsNullOrWhiteSpace(options.ExportPath))
+            {
+                options.ExportMailbox = false;
+            }
+        }
+    }
+
+    private bool ChooseFile()
+    {
+        if (Env.ChooseNewFile(T.Format("mailbox-export.save-title", person!.Name), MailboxExportPlans.FileName(person.Name, options.Date)) is not { } file)
+        {
+            return false;
+        }
+
+        options.ExportPath = file;
+        Clear();
+        return true;
+    }
 
     private bool PartOn(string part) => Moss365.Core.Setup.GoogleParts.IsOn(State.GoogleParts, part);
 

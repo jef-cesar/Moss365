@@ -36,7 +36,15 @@ public sealed partial class ManagementState
             GoogleDomains = GoogleDomains,
             GoogleParts = GoogleParts,
             Devices = IntuneDevices,
+            Parts = Config.PermissionParts,
         };
+        if (options.ExportMailbox && context.Mail == MailSystem.ExchangeOnline && MailboxExportOn && person.Entra is { } entra
+            && MailboxExportPlans.PathProblem(options.ExportPath) is null)
+        {
+            // Only when it can be planned: this asks for a sign-in
+            context = context with { Mailbox = await MailboxAccessAsync(new MailboxToSave(entra.Mail is { Length: > 0 } a ? a : entra.UserPrincipalName, person.Name, entra.Id), cancel) };
+        }
+
         if (person.Google is not { } google)
         {
             return context;

@@ -42,8 +42,9 @@
     old devices in Entra; Directory.AccessAsUser.All), compliance-policies (baseline compliance policies;
     DeviceManagementConfiguration.ReadWrite.All), tenant-policies (apps, consent and guests; Policy.ReadWrite.Authorization
     and Policy.ReadWrite.ConsentRequest), authentication-methods (Policy.ReadWrite.AuthenticationMethod), pim (admin
-    roles made eligible; RoleEligibilitySchedule.ReadWrite.Directory and RoleAssignmentSchedule.ReadWrite.Directory) and
-    sharepoint-settings (SharePointTenantSettings.ReadWrite.All). The wizard in the app does the same per tenant.
+    roles made eligible; RoleEligibilitySchedule.ReadWrite.Directory and RoleAssignmentSchedule.ReadWrite.Directory),
+    sharepoint-settings (SharePointTenantSettings.ReadWrite.All) and mailbox-export (save a mailbox as PST;
+    Mail.Read.Shared and Contacts.Read.Shared). The wizard in the app does the same per tenant.
 
 .PARAMETER Naam
     Name of the app registration. Default "Moss365".
@@ -62,7 +63,7 @@ param(
     [string[]]$Beheerders,
     [string]$Naam = 'Moss365',
     [switch]$GroepenMaken,
-    [ValidateSet('entra-device-cleanup', 'compliance-policies', 'tenant-policies', 'authentication-methods', 'pim', 'sharepoint-settings')]
+    [ValidateSet('entra-device-cleanup', 'compliance-policies', 'tenant-policies', 'authentication-methods', 'pim', 'sharepoint-settings', 'mailbox-export')]
     [string[]]$Onderdelen = @()
 )
 
@@ -91,6 +92,7 @@ $OnderdeelRechten = @{
     'authentication-methods' = @('Policy.ReadWrite.AuthenticationMethod')
     'pim' = @('RoleEligibilitySchedule.ReadWrite.Directory', 'RoleAssignmentSchedule.ReadWrite.Directory')
     'sharepoint-settings' = @('SharePointTenantSettings.ReadWrite.All')
+    'mailbox-export' = @('Mail.Read.Shared', 'Contacts.Read.Shared') # Only mailboxes the administrator has access to
 }
 foreach ($onderdeel in $Onderdelen) { $Rechten += $OnderdeelRechten[$onderdeel] }
 $ExchangeRechten = @('Exchange.Manage')

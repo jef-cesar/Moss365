@@ -42,6 +42,8 @@ installs per user, no administrator rights, and updates itself.
 - **Roles** in the app (Reader, Helpdesk, Administrator, Auditor, AppAdmin), enforced down to the engine.
 - **Multiple tenants**, strictly separated, each with its own database.
 - **Snapshots**: what the organisation looked like on any date, and the trend of every indicator.
+- **A copy outside Microsoft 365**: a mailbox as an Outlook data file (PST), where you want it
+  ([guide](docs/mailbox-export.md)).
 - **Five languages** for the interface: English, Dutch, Brazilian Portuguese, French and German, following the Windows
   display language by default.
 - **Data under your own control**: no telemetry, and no server or service of the makers needed; the data stays with

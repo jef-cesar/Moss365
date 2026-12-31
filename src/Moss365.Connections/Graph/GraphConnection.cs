@@ -1349,15 +1349,91 @@ public sealed class GraphConnection : IGraphConnection, IExecutor
 
     // ------------------------------------------------------------------ running
 
-    public async Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, CancellationToken cancel)
+    public Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, CancellationToken cancel) => ExecuteAsync(changes, null, cancel);
+
+    public async Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, IProgress<string>? progress, CancellationToken cancel)
     {
         var output = new List<ChangeResult>();
         foreach (var w in changes)
         {
-            output.Add(await RunAsync(w, cancel));
+            output.Add(w.ChangeAction == ChangeAction.ExchangeExportMailbox ? await SaveMailboxAsync(w, progress, cancel)
+                : cancel.IsCancellationRequested ? ChangeResult.Skip(w, Texts.T["plan.stopped"])
+                : await RunAsync(w, cancel));
         }
 
         return output;
+    }
+
+    // ------------------------------------------------------------------ a mailbox as a file (R22)
+
+    /// <summary>How long new access may take to come through; Microsoft says up to an hour.</summary>
+    internal static readonly TimeSpan AccessLimit = TimeSpan.FromMinutes(75);
+
+    private static readonly TimeSpan AccessStep = TimeSpan.FromSeconds(30);
+
+    /// <summary>Waiting, for the tests.</summary>
+    internal Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
+
+    public async Task<bool?> CanReadMailboxAsync(string mailbox, CancellationToken cancel) => await new GraphMailbox(_client, mailbox, Wait).CanReadAsync(cancel);
+
+    /// <summary>Never throws: what the other changes of the same series did must not get lost with it.</summary>
+    private async Task<ChangeResult> SaveMailboxAsync(Change w, IProgress<string>? progress, CancellationToken cancel)
+    {
+        try
+        {
+            if (Core.Changes.MailboxExportPlans.PathProblem(w.P("pad")) is { } problem)
+            {
+                return ChangeResult.Error(w, problem);
+            }
+
+            var mailbox = new GraphMailbox(_client, w.P("lid") is { Length: > 0 } id ? id : w.Target, Wait);
+            if (w.P("wacht").Length > 0 && !await AccessAsync(mailbox, progress, cancel))
+            {
+                return ChangeResult.Error(w, Texts.T.Format("mailbox-export.no-access", (int)AccessLimit.TotalMinutes));
+            }
+
+            // On a thread of its own: writing the file would keep the window busy
+            var saver = new Core.Mail.Export.MailboxSaver(mailbox, w.P("pad"), w.TargetName.Length > 0 ? w.TargetName : w.Target, progress);
+            var result = await Task.Run(() => saver.RunAsync(Enum.GetValues<Core.Mail.Export.MailboxFolderKind>(), cancel), cancel);
+            w.Parameters["sha256"] = string.Join("; ", result.Files.Select(f => $"{Path.GetFileName(f.Path)}: {f.Sha256}"));
+
+            // The file is there, but the plan may not go on and take the mailbox away while something is missing in it
+            return result.Complete ? ChangeResult.Ok(w, result.Summary) : ChangeResult.Error(w, $"{result.Summary} {Texts.T["mailbox-export.incomplete"]}");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            return ChangeResult.Error(w, Texts.T["mailbox-export.stopped"]);
+        }
+        catch (Exception ex)
+        {
+            return ChangeResult.Error(w, ex.Message);
+        }
+    }
+
+    private async Task<bool> AccessAsync(GraphMailbox mailbox, IProgress<string>? progress, CancellationToken cancel)
+    {
+        for (var waited = TimeSpan.Zero; ; waited += AccessStep)
+        {
+            progress?.Report(Texts.T.Format("mailbox-export.waiting", (int)waited.TotalMinutes));
+            try
+            {
+                if (await mailbox.CanReadAsync(cancel))
+                {
+                    return true;
+                }
+            }
+            catch (HttpRequestException) when (waited < AccessLimit)
+            {
+                // The connection can be gone for a moment in an hour
+            }
+
+            if (waited >= AccessLimit)
+            {
+                return false;
+            }
+
+            await Wait(AccessStep, cancel);
+        }
     }
 
     public async Task<IReadOnlyList<GraphOwner>> ReadOwnersAsync(string groupId, CancellationToken cancel)

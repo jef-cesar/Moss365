@@ -151,6 +151,10 @@ public enum ChangeAction
 
     // The advice of the Google checks (G4): one app loses the access one user gave it. Target = the address; clientId, app
     GoogleRevokeAppToken,
+
+    // The mailbox as an Outlook data file on this PC (R22). Reads through Graph, changes nothing. Target = the address;
+    // pad (the file), lid (the id in Entra, when known), wacht (True: the access was only just given)
+    ExchangeExportMailbox,
 }
 
 /// <summary>
@@ -186,6 +190,9 @@ public sealed class Change
     /// <summary>This change is skipped when the change with this id failed or was not selected.</summary>
     public Guid? DependentOf { get; init; }
 
+    /// <summary>Also runs when the plan was stopped halfway: it takes away what an earlier step gave for a while (R22).</summary>
+    public bool Always { get; init; }
+
     /// <summary>
     /// The values of the changed attributes before the change (they go to the change log), so that the change can be
     /// undone. Never for secrets.
@@ -211,6 +218,7 @@ public sealed class Change
         Warning = Warning,
         Selected = Selected,
         DependentOf = id,
+        Always = Always,
         Previous = Previous,
         Secret = Secret,
     };
@@ -246,4 +254,8 @@ public interface IExecutor
     TargetSystem TargetSystem { get; }
 
     Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, CancellationToken cancel);
+
+    /// <summary>With a word on how far it is, for a change that takes long (R22).</summary>
+    Task<IReadOnlyList<ChangeResult>> ExecuteAsync(IReadOnlyList<Change> changes, IProgress<string>? progress, CancellationToken cancel)
+        => ExecuteAsync(changes, cancel);
 }

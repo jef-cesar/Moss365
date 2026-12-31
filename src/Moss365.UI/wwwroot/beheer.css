@@ -622,3 +622,7 @@ h1 .kb-platform, h2 .kb-platform, h3 .kb-platform { margin-left: 0.4em; font-siz
 .kb-velden .kb-invoer { width: 100%; box-sizing: border-box; }
 .kb-klein-tekst { font-size: 0.82em; }
 @media (max-width: 520px) { .kb-velden { grid-template-columns: 1fr; } .kb-velden dd { margin-bottom: 0.3rem; } }
+
+/* R22: a mailbox that is being saved, in the status bar */
+.kb-status-bewaren { display: flex; align-items: center; gap: 0.5rem; min-width: 0; color: var(--kb-tekst); }
+.kb-status-tekst { min-width: 0; max-width: 38rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -83,6 +83,54 @@ public sealed class WindowsEnvironment : IAppEnvironment
         return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 
+    public bool CanChooseFile => true;
+
+    /// <summary>The window "Save as" (R22). A file that exists is refused here already: Moss365 never overwrites one.</summary>
+    public string? ChooseNewFile(string title, string name)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = title,
+            FileName = name,
+            DefaultExt = ".pst",
+            AddExtension = true,
+            OverwritePrompt = false,
+            Filter = "Outlook (*.pst)|*.pst",
+        };
+        dialog.FileOk += (_, e) =>
+        {
+            if (Moss365.Core.Changes.MailboxExportPlans.PathProblem(dialog.FileName) is { } problem)
+            {
+                System.Windows.MessageBox.Show(problem, "Moss365", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                e.Cancel = true;
+            }
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public IDisposable StayAwake() => new Awake();
+
+    /// <summary>Windows does not go to sleep by itself while this exists (the screen may). It holds for a thread, so it has
+    /// one of its own.</summary>
+    private sealed class Awake : IDisposable
+    {
+        private const uint Continuous = 0x80000000;
+        private const uint SystemRequired = 0x00000001;
+        private readonly ManualResetEventSlim _done = new();
+
+        public Awake() => new Thread(() =>
+        {
+            _ = SetThreadExecutionState(Continuous | SystemRequired);
+            _done.Wait();
+            _ = SetThreadExecutionState(Continuous);
+        }) { IsBackground = true, Name = "Moss365 StayAwake" }.Start();
+
+        public void Dispose() => _done.Set();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint SetThreadExecutionState(uint flags);
+    }
+
     public void ShowFile(string path)
     {
         if (File.Exists(path))

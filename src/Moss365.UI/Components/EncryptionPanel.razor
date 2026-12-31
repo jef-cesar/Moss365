@@ -104,13 +104,13 @@
                 <div class="kb-rij">
                     @if (info is null)
                     {
-                        <button class="kb-knop kb-primair" disabled="@(State.TaskBusy || State.ScriptBusy)" @onclick="() => step = Step.Choose">@T["encryption-panel.encrypt"]</button>
+                        <button class="kb-knop kb-primair" disabled="@(State.AnythingBusy)" @onclick="() => step = Step.Choose">@T["encryption-panel.encrypt"]</button>
                     }
                     else
                     {
                         <button class="kb-knop" @onclick="() => { method = info.Method; group = info.Group ?? string.Empty; step = Step.Choose; }">@T["encryption-panel.change-protection"]</button>
-                        <button class="kb-knop" disabled="@(State.TaskBusy || State.ScriptBusy)" @onclick="() => step = Step.Renew">@T["encryption-panel.new-key"]</button>
-                        <button class="kb-knop kb-gevaar" disabled="@(State.TaskBusy || State.ScriptBusy)" @onclick="() => step = Step.Off">@T["encryption-panel.turn-off"]</button>
+                        <button class="kb-knop" disabled="@(State.AnythingBusy)" @onclick="() => step = Step.Renew">@T["encryption-panel.new-key"]</button>
+                        <button class="kb-knop kb-gevaar" disabled="@(State.AnythingBusy)" @onclick="() => step = Step.Off">@T["encryption-panel.turn-off"]</button>
                     }
                 </div>
                 break;

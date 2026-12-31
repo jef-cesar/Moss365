@@ -317,6 +317,10 @@ public interface IGraphConnection
     Task<IReadOnlyList<Appointment>> ReadCalendarAsync(string address, DateTime start, DateTime until, CancellationToken cancel)
         => Task.FromResult<IReadOnlyList<Appointment>>(Array.Empty<Appointment>());
 
+    /// <summary>Whether the signed-in administrator can read the mail of this mailbox now (R22); null when this connection
+    /// cannot tell.</summary>
+    Task<bool?> CanReadMailboxAsync(string mailbox, CancellationToken cancel) => Task.FromResult<bool?>(null);
+
     /// <summary>Who changed Conditional Access in the last days (audit log); no permission:
     /// <see cref="NoPermissionError"/>.</summary>
     Task<IReadOnlyList<CaAuditEntry>> ReadCaAuditAsync(int days, CancellationToken cancel)

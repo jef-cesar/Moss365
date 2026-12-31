@@ -11,6 +11,21 @@
     <a class="@(live ? "kb-online" : "kb-offline")" href="verbindingen" title="@why">
         <span aria-hidden="true">●</span> @State.Tenant.Name: @text
     </a>
+    @if (State.Saving is { } saving)
+    {
+        <span class="kb-status-bewaren" role="status">
+            @if (saving.Busy)
+            {
+                <span class="kb-status-tekst" title="@saving.Path">@T.Format("mailbox-export.status", saving.Name, saving.Progress)</span>
+                <button class="kb-knop kb-klein" disabled="@saving.Stopping" @onclick="State.StopSaving">@T[saving.Stopping ? "mailbox-export.stopping" : "mailbox-export.stop"]</button>
+            }
+            else
+            {
+                <span class="kb-status-tekst" title="@saving.Result?.Message">@T.Format(saving.Result?.Status == ResultStatus.Succeeded ? "mailbox-export.status.done" : "mailbox-export.status.not", saving.Name)</span>
+                <button class="kb-knop kb-klein" aria-label="@T["action.close"]" title="@T["action.close"]" @onclick="State.ForgetSaving">&times;</button>
+            }
+        </span>
+    }
     <a href="https://github.com/jef-cesar/Moss365" target="_blank" rel="noopener" title="@T["status.github"]">GitHub</a>
 </footer>
 
@@ -97,6 +112,7 @@
     protected override void OnInitialized()
     {
         State.Changed += Reload;
+        State.SavingChanged += Reload;
         try
         {
             NetworkChange.NetworkAvailabilityChanged += OnNetwork;
@@ -120,6 +136,7 @@
     public void Dispose()
     {
         State.Changed -= Reload;
+        State.SavingChanged -= Reload;
         try
         {
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;

@@ -67,6 +67,12 @@ public sealed partial class RefreshTargets
                 continue;
             }
 
+            // Saving a mailbox reads only, and access for a while is gone again at the end of the plan (R22)
+            if (w.ChangeAction == ChangeAction.ExchangeExportMailbox || w.P(MailboxExportPlans.Temporary).Length > 0)
+            {
+                continue;
+            }
+
             switch (w.ChangeAction)
             {
                 case ChangeAction.AdCreateUser:

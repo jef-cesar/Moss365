@@ -37,6 +37,10 @@ public static class PermissionParts
     /// <summary>The sharing settings of SharePoint and OneDrive (R16: no links for everyone).</summary>
     public const string SharePointSettings = "sharepoint-settings";
 
+    /// <summary>Saving a mailbox as an Outlook data file (R22, U45): reading the mail and contacts of a mailbox the signed-in
+    /// administrator has access to. Reading a calendar is in the base list.</summary>
+    public const string MailboxExport = "mailbox-export";
+
     public static IReadOnlyList<PermissionPart> All { get; } = new PermissionPart[]
     {
         new(EntraDeviceCleanup, new[] { "Directory.AccessAsUser.All" }),
@@ -45,6 +49,7 @@ public static class PermissionParts
         new(AuthenticationMethods, new[] { "Policy.ReadWrite.AuthenticationMethod" }),
         new(Pim, new[] { "RoleEligibilitySchedule.ReadWrite.Directory", "RoleAssignmentSchedule.ReadWrite.Directory" }),
         new(SharePointSettings, new[] { "SharePointTenantSettings.ReadWrite.All" }),
+        new(MailboxExport, new[] { "Mail.Read.Shared", "Contacts.Read.Shared" }),
     };
 
     public static bool IsOn(IEnumerable<string>? on, string part) => on?.Contains(part, StringComparer.OrdinalIgnoreCase) == true;
@@ -58,6 +63,7 @@ public static class PermissionParts
     {
         Changes.ChangeAction.IntuneCreateCompliancePolicy or Changes.ChangeAction.IntuneSetComplianceSettings when !IsOn(on, CompliancePolicies) => Texts.T["compliance.template.part-off"],
         Changes.ChangeAction.GraphSetDeviceEnabled or Changes.ChangeAction.GraphDeleteDevice when !IsOn(on, EntraDeviceCleanup) => Texts.T["device.cleanup.part-off"],
+        Changes.ChangeAction.ExchangeExportMailbox when !IsOn(on, MailboxExport) => Texts.T["mailbox-export.part-off"],
         Changes.ChangeAction.GraphRoleEligibility when !IsOn(on, Pim) => Texts.T.Format("advice.part-off", Texts.T[$"setup.part.{Pim}"]),
         Changes.ChangeAction.GraphUpdatePolicy when Security.TenantAdvice.PolicyTargets.GetValueOrDefault(w.Target) is { Length: > 0 } part && !IsOn(on, part)
             => Texts.T.Format("advice.part-off", Texts.T[$"setup.part.{part}"]),

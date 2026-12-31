@@ -71,6 +71,11 @@ public static class Undo
             return Texts.T["code.undo.unknown-action"];
         }
 
+        if (r.Parameters.ContainsKey(MailboxExportPlans.Temporary))
+        {
+            return Texts.T["mailbox-export.access.no-undo"];
+        }
+
         if (Opposite.ContainsKey(action) || action == ChangeAction.AdMove || action == ChangeAction.ExchangeGroupManager)
         {
             return null;
@@ -124,6 +129,7 @@ public static class Undo
             ChangeAction.GoogleTransferData => Texts.T["google.transfer.no-undo"],
             ChangeAction.GoogleExportMailbox or ChangeAction.GoogleRemoveExport => Texts.T["google.export.no-undo"],
             ChangeAction.GoogleClearRecovery => Texts.T["google.recovery.no-undo"],
+            ChangeAction.ExchangeExportMailbox => Texts.T["mailbox-export.no-undo"],
             ChangeAction.GmailRemoveFilter => r.Previous?.ContainsKey("json") == true ? null : Texts.T["code.undo.the-previous-values-are-not"],
             ChangeAction.GmailAddFilter => Texts.T["gmail.filter.undo"],
             _ => Texts.T["code.undo.the-app-cannot-undo-this"],

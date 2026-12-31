@@ -588,20 +588,21 @@ organisation also wants a copy outside Microsoft 365 for its archive.
 
 | Proposal | Why |
 | --- | --- |
-| **Export the mailbox as PST** as an optional step of offboarding, and on the page of a mailbox: through the export of Microsoft Purview eDiscovery (Graph: a case of Moss365, a search on the mailbox, an export in PST format), which runs in Microsoft 365 and can take hours | A copy for the archive before the licence goes |
-| **Downloading is a follow-up item**, not something that runs by itself: once the export is ready, the follow-up list shows it, and the administrator downloads it to a folder of their choice. The change log keeps who, when, where and the SHA-256 of the file; the access log keeps the download | Personal data of a leaver: traceable, under own control |
-| **The permission as a part** (U25): eDiscovery.ReadWrite.All only for a tenant that turns the part on; the signed-in administrator needs the role eDiscovery Manager in Purview, and the screen says so when the role or the licence is missing | Least privilege |
+| **Save the mailbox as PST** as an optional step of offboarding, on the page of a person and on the page of a mailbox; the window *Save as* of Windows asks where it goes (U45) | A copy for the archive before the licence goes |
+| **One plan**: access for the administrator for a while, saving, and the access taken away again, also when saving fails or is stopped. At offboarding the licences, the groups that give one and the move to another OU only follow once the file is complete | Nobody keeps access by accident, and the mailbox does not disappear before the copy is there |
+| **The change log** keeps who, when, where and the SHA-256 of the file; the access log keeps that the mailbox was saved | Personal data of a leaver: traceable, under own control |
+| **The permission as a part** (U25): `Mail.Read.Shared` and `Contacts.Read.Shared` only for a tenant that turns the part on | Least privilege |
 
-Decided interactively on 28 November 2026 (U37 to U39):
+Decided interactively on 28 November 2026 (U37 to U39) and on 31 December 2026 (U45):
 
-- **The route (U37)**: the mailbox export API of Graph (beta, `exportItems`), with the PST written by Moss365 itself,
-  rather than the export of Purview eDiscovery. This needs no Purview licence and no eDiscovery role, but it is more
-  work: Moss365 writes the PST format (MS-PST) from the exported items, and the API is still beta. The permission is a
-  part (U25), so only a tenant that turns it on asks for it.
-- **Where the PST goes (U38)**: a folder of choice, asked at every export (for example an archive share). The change log
-  keeps who, when, where and the SHA-256 of the file; the access log keeps the export.
-- **Nothing left behind (U39)**: once the PST is written and its SHA-256 checked, Moss365 removes every temporary part
-  of the export; nothing of the mailbox stays in the tenant database or next to it.
+- **The route (U37, changed by U45)**: Moss365 writes the PST itself, without Purview, so without its licence and role.
+  U37 named the export API of Graph (`exportItems`) for the reading. That was asked again, because Microsoft says that its
+  output is only meant to be imported again and not to be read; Moss365 now reads the mail, the calendars and the contacts
+  with the ordinary calls of Graph v1.0. The price: a few hidden properties of Outlook do not come along.
+- **Where the PST goes (U38, U45)**: chosen every time in the window *Save as* (for example on an archive share).
+- **Nothing left behind (U39)**: no temporary parts, and nothing of the mailbox in the tenant database or next to it.
+
+The guide: [mailbox-export.md](mailbox-export.md).
 
 ## 11. Open source, with room for paid support
 
@@ -639,7 +640,7 @@ Further:
 ## 12. Decisions
 
 U1 to U12 were decided on 5 November 2026 (U1 to U3 directly, the rest interactively the same day); U13 on 23 November 2026;
-U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U28 to U36 interactively); U37 to U41 interactively on 28 November 2026; U42 to U44 interactively on 30 December 2026.
+U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U28 to U36 interactively); U37 to U41 interactively on 28 November 2026; U42 to U44 interactively on 30 December 2026; U45 on 31 December 2026.
 
 | # | Decision | Outcome |
 | --- | --- | --- |
@@ -687,6 +688,7 @@ U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U2
 | U42 | **Microsoft 365 without an app registration** (30 December 2026) | **Both ways, chosen per tenant**, next to the own app registration (the default): **real PowerShell** (Moss365 runs the modules of Microsoft, Microsoft Graph PowerShell and Exchange Online PowerShell, in a process of its own; the administrator signs in to Microsoft's own tool), or **the client of Microsoft Graph PowerShell** in the sign-in of Moss365 itself. The permissions then belong to that shared app of Microsoft: Moss365 checks that it is open to assigned administrators only and warns otherwise. Google keeps its own OAuth client (U35), AD needs none |
 | U43 | **Profiles without an app registration** (30 December 2026) | **None in that mode**: the sign-in carries no app roles, so everyone who can sign in may do in Moss365 what their own rights in Entra allow. Not chosen: the profiles from groups in Entra |
 | U44 | **The versions after 0.42.0** (30 December 2026) | One version per step, **published on the stable channel as soon as every check is green** (the maintainer's go-ahead for 0.43.0 to 0.48.0): 0.43.0 the wizard for Google (U41), 0.44.0 without an app registration (U42), 0.45.0 G3, 0.46.0 R22, 0.47.0 G4, 0.48.0 G5 (G3 and R22 changed places: the route of R22 is asked again, see issue 45). Then the review of the translations by native speakers and 1.0 |
+| U45 | **The mailbox as PST: how it is saved** (31 December 2026) | **With a pop-up that asks where it has to be saved** (the maintainer's words, on the question whether Moss365 writes the PST itself or Purview exports it). Built as: Moss365 writes the PST itself and opens the window *Save as* of Windows. Replaces the `exportItems` of U37; not chosen: the export of Purview eDiscovery. Planned as 0.49.0 |
 
 ## 13. The steps to 1.0
 
@@ -717,7 +719,7 @@ U14 to U26 interactively on 26 November 2026; U27 to U36 on 27 November 2026 (U2
 | **G0 Platform basis** | Chapter 15 (U28): Google Workspace as a third system per tenant, the platform labels, the menu and screens per combination of systems, where the mail lives, linking persons, the source of truth | Each of the seven combinations of systems only shows its platforms; every section, action and plan step has its label |
 | **R21 Edit every object** | Everything from chapter 10, Edit every object (U27): every field of users, guests, rooms, shared mailboxes, groups, contacts and computers; one way of editing in sections, checked while typing; several objects at once; history per field. **First part for 0.41.0**: users in sections with more fields, guests, computers in AD, the settings of groups and shared mailboxes, several users at once, the history of one field. Then (28 November 2026): the UPN with a confirmation, other phones and the last day an account works, the primary address of a shared mailbox, the address and equipment of a room. The logon name in AD is not changed (it is the key of a person in the app; a limitation). Then the primary address of a person (AD: mail and proxyAddresses; cloud: the mailbox), mail contacts (a page, new, edit), the working hours of a room and the extension attributes. Every item of R21 has its first version; the logon name in AD stays a limitation (issue 57) | Every field a tenant has can be changed from the page of its object, as a plan with undo; a test proves that a synchronised field is written to AD, never to Entra, and that the wrong role or a date in the past cannot change anything |
 | **Microsoft 365 without an app registration** | U42 and U43, [without-app-registration.md](without-app-registration.md): the choice per tenant, through Microsoft's PowerShell or with Microsoft's app; who may use that shared app. **Every item has its first version for 0.44.0** (30 December 2026) | A test tenant without an app registration can be read and changed in both ways |
-| **R22 Mailbox as PST** | Everything from chapter 10, The mailbox as PST at offboarding (U27): the export as an optional step of offboarding and on the mailbox, the download as a follow-up item, the permission as a part | A mailbox of a test tenant comes out as a PST that opens in Outlook; the change log keeps the SHA-256; nothing runs by itself |
+| **R22 Mailbox as PST** | Everything from chapter 10, The mailbox as PST at offboarding (U27, U45), [mailbox-export.md](mailbox-export.md): saving as an optional step of offboarding, on a person and on a mailbox, access for a while, the permission as a part. **Every item has its first version for 0.49.0** (31 December 2026) | A mailbox of a test tenant comes out as a PST that opens in Outlook; the change log keeps the SHA-256; nothing runs by itself |
 | **G1 Read Google** | Chapter 15: the Google project, signing in, reading, snapshots, Statistics. **First part for 0.41.0** (28 November 2026): the project script, signing in (installed app, PKCE, loopback, only the domain), reading users, groups and organisational units, snapshots and the linking of persons. Then (28 November 2026, for 0.42.0): calendar resources and admin roles, Statistics, the parts of Google (U40), staying signed in, the check of the project, the logs kept locally, licences and the edition, group settings and the alerts. Every item of G1 has its first version | A test Workspace domain is read, shown and linked to its AD and Entra accounts |
 | **G2 Write in Google** | Chapter 15: plans for users, groups, resources and licences; the part "Gmail settings". **Every item has its first version for 0.42.0** (28 November 2026): Google as a system of the plans, users (fields, aliases, password, signing out, app access, a new user), groups (members with their role, settings), calendar resources, licences, and the Gmail settings through a service account | Every change is a plan with the right role and undo where possible |
 | **G3 Onboarding and offboarding over all** | Chapter 15: one plan over AD, Microsoft 365 and Google, with Drive, calendars and Vault. **Every item has its first version in 0.45.0** (30 December 2026) | A leaver on all three platforms is handled in one plan |
@@ -871,7 +873,7 @@ that make clear which platform they are about.
 | Sign-in and audit logs | Reports API, Alert Center | Security, the timeline and the kept logs (R18) |
 | Devices (Intune) | Endpoint management (mobile, ChromeOS) | Devices (R17) |
 | SharePoint, OneDrive | Shared drives, Drive | Sharing and storage (R13) |
-| Purview (PST, R22) | Vault (PST or MBOX) | Offboarding |
+| Written by Moss365 (PST, R22) | Vault (PST or MBOX) | Offboarding |
 
 ### The steps
 
