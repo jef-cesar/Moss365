@@ -2,6 +2,25 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.49.0
+
+The mailbox of Exchange Online as PST (step R22; [docs/mailbox-export.md](docs/mailbox-export.md)). Not yet tested with a
+real mailbox or with Outlook itself (issue 19). There is no 0.46.0: this step came after 0.48.0.
+
+- **Save a mailbox as an Outlook data file (PST)**: on the page of a person, on the page of a shared mailbox and at
+  offboarding. Windows asks where the file goes. In it: every mail folder with the messages and attachments, the calendars
+  with repeating appointments, and the contacts. It needs no Purview licence and no Outlook on the PC. The new part *Een
+  mailbox bewaren als PST* is off by default.
+- **Access only for a while**: Microsoft only lets you read a mailbox you have access to. The plan gives you that access,
+  saves, and takes it away again, also when saving fails or you stop it. Access that stayed behind (the PC stopped, Exchange
+  could not be reached) is shown on the start screen, with a button to take it away.
+- **It goes on while you work**: a large mailbox takes hours. The bar at the bottom of every page shows how far it is, with
+  a button to stop. The PC stays awake, updates wait, and closing the app asks first.
+- **At offboarding the mailbox comes first**: the licences, the groups that give a licence and the move to another OU only
+  follow once the file is complete.
+- **The change log is written during a plan**, after every group of steps, and no longer only at the end: what was done is
+  known, also when the app stops halfway.
+
 ## 0.48.0
 
 Several platforms side by side, and moving between them (step G5;
