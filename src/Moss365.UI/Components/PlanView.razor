@@ -168,6 +168,11 @@
     /// <summary>Register with or unregister from Pending: registered while something is ready that has not run or been discarded.</summary>
     private void Report()
     {
+        if (gone)
+        {
+            return;
+        }
+
         var now = Pending.Normalise(Nav.ToBaseRelativePath(Nav.Uri));
         if (path is not null && path != now)
         {
@@ -197,8 +202,12 @@
         StateHasChanged();
     });
 
+    /// <summary>The page was left while the plan still ran: it no longer says anything about the page that is open now.</summary>
+    private bool gone;
+
     public void Dispose()
     {
+        gone = true;
         if (path is not null)
         {
             State.Pending.Route(path, OpenKind.Plan, this);

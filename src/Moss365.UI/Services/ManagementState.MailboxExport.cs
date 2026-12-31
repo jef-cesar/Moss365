@@ -119,7 +119,7 @@ public sealed partial class ManagementState
             throw new InvalidOperationException(Texts.T["mailbox-export.busy"]);
         }
 
-        Access("Mailbox bewaard als PST", $"{save.Target} naar {save.P("pad")}");
+        Access("Mailbox bewaren als PST", $"{save.Target} naar {save.P("pad")}");
         Saving = new MailboxSaving(save.Target, save.TargetName.Length > 0 ? save.TargetName : save.Target, save.P("pad"));
         return new Follow(this, Saving, save.Id, progress, _environment.StayAwake());
     }

@@ -79,7 +79,7 @@ public sealed partial class PlanScreenTests
         // Busy: seen on every page, one at a time, and nothing that touches the database starts
         bar.WaitForAssertion(() => Assert.Contains("Postvak IN: 120 berichten", bar.Markup, StringComparison.Ordinal));
         Assert.True(state.AnythingBusy);
-        Assert.Empty(state.Pending.Everything);
+        bar.WaitForAssertion(() => Assert.Empty(state.Pending.Everything));
         await Assert.ThrowsAsync<InvalidOperationException>(() => state.ExecuteAsync(new[] { MailboxExportPlans.Build(new MailboxToSave("info@test.be", "Info"), Path.Combine(folder, "info.pst"), new MailboxAccess("b", true)).Plan[0] }, "test", null));
         Assert.Empty(state.TemporaryAccess()); // it is in use, not left over
         var other = ctx.RenderComponent<MailboxExportCard>(p => p.Add(x => x.Mailbox, new MailboxToSave("info@test.be", "Info")));
@@ -146,6 +146,38 @@ public sealed partial class PlanScreenTests
         start.WaitForAssertion(() => Assert.Contains("gelukt,", start.Markup, StringComparison.Ordinal));
         Assert.Equal(ChangeAction.ExchangeRemoveMailboxPermission, Assert.Single(f.Executed).ChangeAction);
         Assert.Empty(state.TemporaryAccess());
+    }
+
+    [Fact]
+    public async Task LeavingThePageDoesNotStopItAndNothingStaysOpenOnTheNextPage()
+    {
+        var (state, f, ctx, folder) = PstTenant("pst-e");
+        using var _ = ctx;
+        using var __ = state;
+        var step = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.SaveMailbox = async (w, _, _) => { await step.Task; return ChangeResult.Ok(w, "klaar"); };
+        var plan = MailboxExportPlans.Build(new MailboxToSave("info@test.be", "Info"), Path.Combine(folder, "a.pst"), new MailboxAccess("beheerder@test.be", false)).Plan;
+        var view = ctx.RenderComponent<PlanView>(p => p.Add(x => x.Plan, plan).Add(x => x.Context, "Postvak Info").Add(x => x.Run, async (w, c, r) =>
+        {
+            await state.ExecuteAsync(w, c, r);
+            throw new InvalidOperationException("after the page was left");
+        }));
+        Assert.Single(state.Pending.Everything);
+        Confirm(view);
+        view.WaitForAssertion(() => Assert.Empty(state.Pending.Everything));
+        var saving = state.Saving!;
+
+        // What the router does when another page opens
+        Do(view, () => ((IDisposable)view.Instance).Dispose());
+        ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("gebruikers");
+        Assert.True(saving.Busy);
+
+        step.SetResult();
+        await saving.Done.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(ResultStatus.Succeeded, saving.Result!.Status);
+        Assert.Equal(ChangeAction.ExchangeRemoveMailboxPermission, f.Executed[^1].ChangeAction);
+        await Task.Delay(100);
+        Assert.Empty(state.Pending.Everything);
     }
 
     [Fact]
