@@ -4890,5 +4890,16 @@
   "migration.log.stays": "Migratie: verhuist niet",
   "migration.log.moves": "Migratie: verhuist toch",
   "migration.log.tick": "Migratie: {0} afgevinkt",
-  "migration.log.untick": "Migratie: vinkje van {0} weggehaald"
+  "migration.log.untick": "Migratie: vinkje van {0} weggehaald",
+  "mailbox-export.contacts": "Contactpersonen",
+  "mailbox-export.progress": "{0}: {1} van {2} items, {3}",
+  "mailbox-export.checking": "De controlesom van {0} berekenen",
+  "mailbox-export.exists": "Het bestand {0} bestaat al; Moss365 overschrijft het niet. Kies een andere naam.",
+  "mailbox-export.too-many": "Gestopt: {0} items na elkaar waren niet te lezen. De laatste reden: {1}",
+  "mailbox-export.without-raw": "Microsoft Graph gaf de extra eigenschappen van Outlook niet: herhaalde afspraken staan als één afspraak in het bestand, en vergaderverzoeken zien eruit als gewone mail.",
+  "mailbox-export.done": "Bewaard: {0} berichten, {1} afspraken en {2} contactpersonen, met {3} bijlagen ({4}).",
+  "mailbox-export.done.files": "De mailbox staat in {0} bestanden, omdat Outlook bestanden tot 50 GB opent.",
+  "mailbox-export.done.links": "{0} bijlagen zijn een koppeling naar een bestand in de cloud: de koppeling staat in het bericht, het bestand staat niet in de PST.",
+  "mailbox-export.done.failed": "Niet leesbaar, dus niet in het bestand: {0} items en {1} bijlagen. {2}",
+  "code.graph-client.stands-still": "Microsoft Graph stuurde twee minuten lang niets meer."
 }

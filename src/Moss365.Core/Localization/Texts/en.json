@@ -4890,5 +4890,16 @@
   "migration.log.stays": "Migration: does not move",
   "migration.log.moves": "Migration: moves after all",
   "migration.log.tick": "Migration: {0} ticked",
-  "migration.log.untick": "Migration: tick of {0} taken away"
+  "migration.log.untick": "Migration: tick of {0} taken away",
+  "mailbox-export.contacts": "Contacts",
+  "mailbox-export.progress": "{0}: {1} of {2} items, {3}",
+  "mailbox-export.checking": "Computing the checksum of {0}",
+  "mailbox-export.exists": "The file {0} is already there; Moss365 does not overwrite it. Choose another name.",
+  "mailbox-export.too-many": "Stopped: {0} items one after the other could not be read. The last reason: {1}",
+  "mailbox-export.without-raw": "Microsoft Graph did not give the extra properties of Outlook: repeating appointments are in the file as one appointment, and meeting requests look like ordinary mail.",
+  "mailbox-export.done": "Saved: {0} messages, {1} appointments and {2} contacts, with {3} attachments ({4}).",
+  "mailbox-export.done.files": "The mailbox is in {0} files, because Outlook opens files up to 50 GB.",
+  "mailbox-export.done.links": "{0} attachments are a link to a file in the cloud: the link is in the message, the file is not in the PST.",
+  "mailbox-export.done.failed": "Not readable, so not in the file: {0} items and {1} attachments. {2}",
+  "code.graph-client.stands-still": "Microsoft Graph sent nothing more for two minutes."
 }

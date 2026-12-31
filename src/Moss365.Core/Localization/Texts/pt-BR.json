@@ -4890,5 +4890,16 @@
   "migration.log.stays": "Migração: não muda",
   "migration.log.moves": "Migração: muda mesmo assim",
   "migration.log.tick": "Migração: {0} marcado",
-  "migration.log.untick": "Migração: marca de {0} removida"
+  "migration.log.untick": "Migração: marca de {0} removida",
+  "mailbox-export.contacts": "Contatos",
+  "mailbox-export.progress": "{0}: {1} de {2} itens, {3}",
+  "mailbox-export.checking": "Calculando a soma de verificação de {0}",
+  "mailbox-export.exists": "O arquivo {0} já existe; o Moss365 não o substitui. Escolha outro nome.",
+  "mailbox-export.too-many": "Interrompido: {0} itens seguidos não puderam ser lidos. O último motivo: {1}",
+  "mailbox-export.without-raw": "O Microsoft Graph não forneceu as propriedades adicionais do Outlook: compromissos recorrentes estão no arquivo como um único compromisso, e solicitações de reunião parecem e-mails comuns.",
+  "mailbox-export.done": "Salvo: {0} mensagens, {1} compromissos e {2} contatos, com {3} anexos ({4}).",
+  "mailbox-export.done.files": "A caixa de correio está em {0} arquivos, porque o Outlook abre arquivos de até 50 GB.",
+  "mailbox-export.done.links": "{0} anexos são um link para um arquivo na nuvem: o link está na mensagem, o arquivo não está no PST.",
+  "mailbox-export.done.failed": "Não puderam ser lidos e não estão no arquivo: {0} itens e {1} anexos. {2}",
+  "code.graph-client.stands-still": "O Microsoft Graph não enviou mais nada por dois minutos."
 }

@@ -34,6 +34,9 @@ public static class PstTag
     public const uint Sensitivity = 0x00360003;
     public const uint Subject = 0x0037001F;
     public const uint SubmitTime = 0x00390040;
+    public const uint SentRepresentingSearchKey = 0x003B0102;
+    public const uint SubjectPrefix = 0x003D001F;
+    public const uint SentRepresentingEntryId = 0x00410102;
     public const uint SentRepresentingName = 0x0042001F;
     public const uint ReplyRecipientEntries = 0x004F0102;
     public const uint ReplyRecipientNames = 0x0050001F;
@@ -42,12 +45,15 @@ public static class PstTag
     public const uint StartDate = 0x00600040;
     public const uint EndDate = 0x00610040;
     public const uint OwnerAppointmentId = 0x00620003;
+    public const uint ResponseRequested = 0x0063000B;
     public const uint SentRepresentingAddressType = 0x0064001F;
     public const uint SentRepresentingAddress = 0x0065001F;
     public const uint ConversationTopic = 0x0070001F;
     public const uint ConversationIndex = 0x00710102;
     public const uint TransportHeaders = 0x007D001F;
+    public const uint SenderEntryId = 0x0C190102;
     public const uint SenderName = 0x0C1A001F;
+    public const uint SenderSearchKey = 0x0C1D0102;
     public const uint SenderAddressType = 0x0C1E001F;
     public const uint SenderAddress = 0x0C1F001F;
     public const uint DisplayBcc = 0x0E02001F;
@@ -58,9 +64,11 @@ public static class PstTag
     public const uint MessageFlags = 0x0E070003;
     public const uint MessageSize = 0x0E080003;
     public const uint MessageStatus = 0x0E170003;
+    public const uint ToDoItemFlags = 0x0E2B0003;
     public const uint ExchangeRemoteHeader = 0x0E2A000B;
     public const uint Body = 0x1000001F;
     public const uint Html = 0x10130102;
+    public const uint NativeBody = 0x10160003;
     public const uint InternetMessageId = 0x1035001F;
     public const uint InternetReferences = 0x1039001F;
     public const uint InReplyTo = 0x1042001F;
@@ -103,6 +111,7 @@ public static class PstTag
     public const uint AttachFileName = 0x3704001F;
     public const uint AttachMethod = 0x37050003;
     public const uint AttachLongFileName = 0x3707001F;
+    public const uint AttachContentLocation = 0x3713001F;
     public const uint RenderingPosition = 0x370B0003;
     public const uint AttachLongPath = 0x370D001F;
     public const uint AttachMimeTag = 0x370E001F;

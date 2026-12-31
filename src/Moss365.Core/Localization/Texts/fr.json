@@ -4890,5 +4890,16 @@
   "migration.log.stays": "Migration : ne déménage pas",
   "migration.log.moves": "Migration : déménage quand même",
   "migration.log.tick": "Migration : {0} coché",
-  "migration.log.untick": "Migration : coche de {0} retirée"
+  "migration.log.untick": "Migration : coche de {0} retirée",
+  "mailbox-export.contacts": "Contacts",
+  "mailbox-export.progress": "{0} : {1} éléments sur {2}, {3}",
+  "mailbox-export.checking": "Calcul de la somme de contrôle de {0}",
+  "mailbox-export.exists": "Le fichier {0} existe déjà ; Moss365 ne l'écrase pas. Choisissez un autre nom.",
+  "mailbox-export.too-many": "Arrêté : {0} éléments de suite n'ont pas pu être lus. Dernière raison : {1}",
+  "mailbox-export.without-raw": "Microsoft Graph n'a pas donné les propriétés supplémentaires d'Outlook : les rendez-vous périodiques figurent dans le fichier comme un seul rendez-vous, et les demandes de réunion ressemblent à des messages ordinaires.",
+  "mailbox-export.done": "Enregistré : {0} messages, {1} rendez-vous et {2} contacts, avec {3} pièces jointes ({4}).",
+  "mailbox-export.done.files": "La boîte aux lettres est répartie sur {0} fichiers, car Outlook ouvre des fichiers jusqu'à 50 Go.",
+  "mailbox-export.done.links": "{0} pièces jointes sont un lien vers un fichier dans le cloud : le lien est dans le message, le fichier n'est pas dans le PST.",
+  "mailbox-export.done.failed": "Illisibles, donc absents du fichier : {0} éléments et {1} pièces jointes. {2}",
+  "code.graph-client.stands-still": "Microsoft Graph n'a plus rien envoyé pendant deux minutes."
 }

@@ -4890,5 +4890,16 @@
   "migration.log.stays": "Migration: zieht nicht um",
   "migration.log.moves": "Migration: zieht doch um",
   "migration.log.tick": "Migration: {0} abgehakt",
-  "migration.log.untick": "Migration: Haken von {0} entfernt"
+  "migration.log.untick": "Migration: Haken von {0} entfernt",
+  "mailbox-export.contacts": "Kontakte",
+  "mailbox-export.progress": "{0}: {1} von {2} Elementen, {3}",
+  "mailbox-export.checking": "Die Prüfsumme von {0} wird berechnet",
+  "mailbox-export.exists": "Die Datei {0} ist bereits vorhanden; Moss365 überschreibt sie nicht. Wählen Sie einen anderen Namen.",
+  "mailbox-export.too-many": "Abgebrochen: {0} Elemente nacheinander konnten nicht gelesen werden. Der letzte Grund: {1}",
+  "mailbox-export.without-raw": "Microsoft Graph hat die zusätzlichen Eigenschaften von Outlook nicht geliefert: Terminserien stehen als ein Termin in der Datei, und Besprechungsanfragen sehen aus wie gewöhnliche E-Mails.",
+  "mailbox-export.done": "Gespeichert: {0} Nachrichten, {1} Termine und {2} Kontakte, mit {3} Anlagen ({4}).",
+  "mailbox-export.done.files": "Das Postfach steht in {0} Dateien, weil Outlook Dateien bis 50 GB öffnet.",
+  "mailbox-export.done.links": "{0} Anlagen sind ein Link zu einer Datei in der Cloud: der Link steht in der Nachricht, die Datei nicht in der PST.",
+  "mailbox-export.done.failed": "Nicht lesbar, also nicht in der Datei: {0} Elemente und {1} Anlagen. {2}",
+  "code.graph-client.stands-still": "Microsoft Graph hat zwei Minuten lang nichts mehr gesendet."
 }

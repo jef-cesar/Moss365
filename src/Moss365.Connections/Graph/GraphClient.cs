@@ -40,6 +40,42 @@ public sealed class GraphClient
         return await ReadJsonAsync(answer, cancel);
     }
 
+    /// <summary>A GET with what Outlook calls a preference (the text of a mail as it was sent).</summary>
+    public async Task<JsonElement> GetAsync(string path, string prefer, CancellationToken cancel)
+    {
+        using var answer = await SendAsync(HttpMethod.Get, path, null, cancel, prefer);
+        return await ReadJsonAsync(answer, cancel);
+    }
+
+    /// <summary>So long a file may stand still while it comes in; how long it takes as a whole does not matter.</summary>
+    private static readonly TimeSpan StandStill = TimeSpan.FromMinutes(2);
+
+    /// <summary>The content of a file (<c>$value</c>), for example an attachment.</summary>
+    public async Task<byte[]> GetBytesAsync(string path, CancellationToken cancel)
+    {
+        using var answer = await SendAsync(HttpMethod.Get, path, null, cancel, complete: HttpCompletionOption.ResponseHeadersRead);
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        waiting.CancelAfter(StandStill);
+        try
+        {
+            await using var content = await answer.Content.ReadAsStreamAsync(waiting.Token);
+            var output = new MemoryStream((int)Math.Clamp(answer.Content.Headers.ContentLength ?? 0, 0, 200L << 20));
+            var buffer = new byte[128 * 1024];
+            int read;
+            while ((read = await content.ReadAsync(buffer, waiting.Token)) > 0)
+            {
+                output.Write(buffer, 0, read);
+                waiting.CancelAfter(StandStill);
+            }
+
+            return output.Length == output.Capacity ? output.GetBuffer() : output.ToArray();
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            throw new TimeoutException(Texts.T["code.graph-client.stands-still"]);
+        }
+    }
+
     /// <summary>All items of a list, across all pages (@odata.nextLink).</summary>
     public async Task<List<JsonElement>> GetAllAsync(string path, CancellationToken cancel)
     {
@@ -146,7 +182,8 @@ public sealed class GraphClient
         using var _ = await SendAsync(HttpMethod.Delete, path, null, cancel);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? content, CancellationToken cancel)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? content, CancellationToken cancel, string? prefer = null,
+        HttpCompletionOption complete = HttpCompletionOption.ResponseContentRead)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -160,12 +197,17 @@ public sealed class GraphClient
             // The BitLocker API asks who calls (0.33); harmless for the rest
             request.Headers.Add("ocp-client-name", "Moss365");
             request.Headers.Add("ocp-client-version", "1.0");
+            if (prefer is not null)
+            {
+                request.Headers.TryAddWithoutValidation("Prefer", prefer);
+            }
+
             if (content is not null)
             {
                 request.Content = new StringContent(JsonSerializer.Serialize(content), Encoding.UTF8, "application/json");
             }
 
-            var answer = await _http.SendAsync(request, cancel);
+            var answer = await _http.SendAsync(request, complete, cancel);
             if (answer.IsSuccessStatusCode)
             {
                 return answer;

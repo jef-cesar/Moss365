@@ -120,6 +120,18 @@ public sealed class PstProperties
         return Add(tag, PstType.MultipleString, data);
     }
 
+    public PstProperties Set(uint tag, IReadOnlyCollection<int> values)
+    {
+        if (values.Count == 0)
+        {
+            return this;
+        }
+
+        var data = new byte[values.Count * 4];
+        Buffer.BlockCopy(values.ToArray(), 0, data, 0, data.Length);
+        return Add(tag, PstType.MultipleInteger32, data);
+    }
+
     /// <summary>A value as it stands in another list of properties.</summary>
     public PstProperties Set(uint tag, PstValue value)
     {
