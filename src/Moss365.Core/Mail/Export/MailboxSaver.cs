@@ -92,11 +92,15 @@ public sealed class MailboxSaver
     /// <summary>So many failures one after the other is not a broken item but a connection that is gone.</summary>
     private const int TooMany = 20;
 
+    /// <summary>So much stays free on the disk: Windows and the other programs also need some.</summary>
+    internal const long KeepFree = 1L << 30;
+
     private readonly IMailboxSource _source;
     private readonly string _path;
     private readonly string _name;
     private readonly long _largest;
     private readonly IProgress<string>? _progress;
+    private readonly Func<string, long?> _free;
     private readonly Dictionary<string, MailboxFolder> _folders = new();
     private readonly List<string> _written = new();
     private readonly List<string> _moved = new();
@@ -109,16 +113,48 @@ public sealed class MailboxSaver
     private int _seen;
     private int _failedInARow;
     private long _reported;
+    private long? _checked;
 
     /// <param name="path">The file that was chosen; it may not be there yet.</param>
     /// <param name="name">What Outlook shows as the name of the data file.</param>
-    public MailboxSaver(IMailboxSource source, string path, string name, IProgress<string>? progress = null, long largest = 45L << 30)
+    /// <param name="free">How much is free where the file goes; null when that is not known.</param>
+    public MailboxSaver(IMailboxSource source, string path, string name, IProgress<string>? progress = null, long largest = 45L << 30, Func<string, long?>? free = null)
     {
+        _free = free ?? Free;
         _source = source;
         _path = path;
         _name = name;
         _progress = progress;
         _largest = largest;
+    }
+
+    /// <summary>What is free on a disk of this PC; a folder on the network does not tell.</summary>
+    private static long? Free(string path)
+    {
+        try
+        {
+            return OperatingSystem.IsWindows() && Path.GetPathRoot(path) is { Length: > 0 } root ? new DriveInfo(root).AvailableFreeSpace : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Stops before the disk is full; asked every few seconds.</summary>
+    private void CheckDisk()
+    {
+        var now = Environment.TickCount64;
+        if (_checked is { } before && now - before < 3000)
+        {
+            return;
+        }
+
+        _checked = now;
+        if (_free(_path) is { } left && left < KeepFree)
+        {
+            throw new IOException(Texts.T.Format("mailbox-export.disk-full", DeviceAnalysis.Size(left)));
+        }
     }
 
     /// <summary>The name of a next file: "Name (2).pst".</summary>
@@ -127,7 +163,8 @@ public sealed class MailboxSaver
         : Path.Combine(Path.GetDirectoryName(path) ?? string.Empty,
             $"{Path.GetFileNameWithoutExtension(path)} ({number.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(path)}");
 
-    private static string Unfinished(string path) => path + ".part";
+    /// <summary>What a file is called until it is complete.</summary>
+    public static string Unfinished(string path) => path + ".part";
 
     public async Task<MailboxExportResult> RunAsync(IReadOnlyCollection<MailboxFolderKind> kinds, CancellationToken cancel)
     {
@@ -140,6 +177,7 @@ public sealed class MailboxSaver
             }
 
             _expected = folders.Sum(f => f.Count ?? 0);
+            CheckDisk();
             Open();
             foreach (var f in folders.Where(f => !f.Hidden))
             {
@@ -393,6 +431,7 @@ public sealed class MailboxSaver
             }
         }
 
+        CheckDisk();
         if (_file!.Length > _largest)
         {
             Close();

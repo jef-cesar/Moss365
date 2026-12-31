@@ -1,0 +1,114 @@
+@* A mailbox of Exchange Online as an Outlook data file (R22, U45): Windows asks where it goes, the plan shows what
+   happens, and saving goes on while the administrator works on another page. *@
+@implements IDisposable
+@inject ManagementState State
+@inject IAppEnvironment Env
+
+@if (State.Can(Permission.Manage) && State.HasMicrosoft365 && !State.IsHistoric)
+{
+    <section class="kb-kaart" id="mailbox-pst">
+        <h2>@T["mailbox-export.title"] <PlatformLabel Platform="Platform.ExchangeOnline" /></h2>
+        <p class="kb-zacht">@T["mailbox-export.intro"]</p>
+        @if (!State.MailboxExportOn)
+        {
+            <p class="kb-zacht">@T["mailbox-export.part-off"] <a href="inrichten">@T["menu.inrichten"]</a></p>
+        }
+        else
+        {
+            <details>
+                <summary>@T["mailbox-export.what"]</summary>
+                <p>@T["mailbox-export.what.in"]</p>
+                <p>@T["mailbox-export.what.not"]</p>
+            </details>
+            @if (plan is null && State.Saving is { Busy: true } saving)
+            {
+                <div class="kb-melding" role="status">@(saving.Mailbox == Mailbox.Address ? saving.Progress : T["mailbox-export.busy"])</div>
+            }
+            else
+            {
+                <div class="kb-filters">
+                    @if (Env.CanChooseFile)
+                    {
+                        <button class="kb-knop kb-primair" disabled="@busy" @onclick="Choose">@T["mailbox-export.save-as"]</button>
+                    }
+                    else
+                    {
+                        <label>@T["mailbox-export.file"] <input class="kb-invoer kb-breed" @bind="path" @bind:event="oninput" aria-label="@T["mailbox-export.file"]" /></label>
+                        <button class="kb-knop kb-primair" disabled="@(busy || path.Trim().Length == 0)" @onclick="Make">@T["bulk-tasks.make-plan"]</button>
+                    }
+                    @if (asking) { <span class="kb-zacht" role="status">@T["mailbox-export.asking"]</span> }
+                </div>
+            }
+            @foreach (var e in errors) { <div class="kb-melding kb-fout">@e</div> }
+            @if (plan is not null)
+            {
+                <PlanView Plan="plan" Context="@($"Postvak {Mailbox.Name}")" Title="@T["mailbox-export.title"]" Executed="Done" />
+                @if (saved)
+                {
+                    <button class="kb-knop" @onclick="() => Env.ShowFile(path.Trim())">@T["kb-table.show-in-explorer"]</button>
+                }
+            }
+        }
+    </section>
+    <TemporaryAccessCard Mailbox="@Mailbox.Address" />
+}
+
+@code {
+    [Parameter, EditorRequired] public MailboxToSave Mailbox { get; set; } = default!;
+
+    private MailboxToSave? shown;
+    private string path = string.Empty;
+    private IReadOnlyList<Change>? plan;
+    private IReadOnlyList<string> errors = Array.Empty<string>();
+    private bool asking;
+    private bool saved;
+
+    private bool busy => asking || State.Saving is { Busy: true };
+
+    protected override void OnInitialized() => State.SavingChanged += Reload;
+
+    protected override void OnParametersSet()
+    {
+        if (shown != Mailbox)
+        {
+            shown = Mailbox;
+            path = string.Empty;
+            plan = null;
+            errors = Array.Empty<string>();
+            saved = false;
+        }
+    }
+
+    private async Task Choose()
+    {
+        if (Env.ChooseNewFile(T.Format("mailbox-export.save-title", Mailbox.Name), MailboxExportPlans.FileName(Mailbox.Name, DateOnly.FromDateTime(DateTime.Today))) is { } file)
+        {
+            path = file;
+            await Make();
+        }
+    }
+
+    private async Task Make()
+    {
+        asking = true;
+        saved = false;
+        plan = null;
+        errors = Array.Empty<string>();
+        try
+        {
+            var outcome = await State.MailboxExportPlanAsync(Mailbox, path);
+            errors = outcome.Errors;
+            plan = outcome.Plan.Count > 0 ? outcome.Plan : null;
+        }
+        finally
+        {
+            asking = false;
+        }
+    }
+
+    private void Done(IReadOnlyList<ChangeResult> results) => saved = System.IO.File.Exists(path.Trim());
+
+    private void Reload() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.SavingChanged -= Reload;
+}

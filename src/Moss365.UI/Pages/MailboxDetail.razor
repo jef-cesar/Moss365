@@ -170,6 +170,8 @@ else
     </section>
     }
 
+    <MailboxExportCard Mailbox="new MailboxToSave(mailbox.Smtp, mailbox.DisplayName, State.Data.Index.AccountOf(mailbox.Smtp, mailbox.Alias)?.Entra?.Id)" />
+
     @foreach (var f in errors)
     {
         <div class="kb-melding kb-fout">@f</div>

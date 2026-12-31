@@ -9,7 +9,7 @@
         @foreach (var mode in Enum.GetValues<MicrosoftSignIn>())
         {
             <label class="kb-keuze @(State.Settings.MicrosoftSignIn == mode ? "kb-actief" : null)">
-                <input type="radio" name="microsoft-aanmelden" checked="@(State.Settings.MicrosoftSignIn == mode)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric || State.TaskBusy)"
+                <input type="radio" name="microsoft-aanmelden" checked="@(State.Settings.MicrosoftSignIn == mode)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric || State.AnythingBusy)"
                        @onchange="() => Choose(mode)" aria-label="@T[$"microsoft-signin.{mode}"]" />
                 <strong>@T[$"microsoft-signin.{mode}"]</strong>
                 <span class="kb-zacht">@T[$"microsoft-signin.{mode}.help"]</span>

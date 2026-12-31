@@ -57,7 +57,7 @@ public sealed record SavedFile(string Path, long Size, string Sha256)
     }
 
     /// <summary>Only the last part of a name, without characters Windows does not take in a file name.</summary>
-    internal static string SafeName(string name)
+    public static string SafeName(string name)
     {
         var last = name.Split('/', '\\').LastOrDefault(p => p.Trim(' ', '.').Length > 0) ?? "export";
         var clean = new string(last.Select(c => c < ' ' || "<>:\"|?*".Contains(c) ? '_' : c).ToArray()).Trim(' ', '.');

@@ -30,6 +30,10 @@ else
     @if (State.Can(Permission.Helpdesk)) { <Helpdesk Person="person" /> }
     @if (State.Can(Permission.Manage) && State.HasMicrosoft365 && person.Entra is not null && !person.IsGuest && !State.IsHistoric && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline) { <AbsenceCard Person="person" /> }
     @if (State.Can(Permission.Helpdesk) && State.HasMicrosoft365 && person.Entra is not null && !State.IsHistoric && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline) { <MessageTraceCard Person="person" /> }
+    @if (person.Entra is { } withMail && !person.IsGuest && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline)
+    {
+        <MailboxExportCard Mailbox="new MailboxToSave(withMail.Mail is { Length: > 0 } address ? address : withMail.UserPrincipalName, person.Name, withMail.Id)" />
+    }
     @if (!person.IsGuest && mail.System is Moss365.Core.Mail.MailSystem.Gmail or Moss365.Core.Mail.MailSystem.ExchangeOnPremises or Moss365.Core.Mail.MailSystem.Other)
     {
         <p class="kb-zacht">@T.Format("mail.person.elsewhere", Moss365.Core.Mail.MailLocations.Name(mail.System)) <a href="postlocatie">@T["menu.postlocatie"]</a></p>

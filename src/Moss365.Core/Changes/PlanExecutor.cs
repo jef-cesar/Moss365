@@ -114,7 +114,8 @@ public sealed class JsonlChangeLog : IChangeLog
 
 /// <summary>
 /// Runs a plan in the order of the plan. Consecutive changes for the same system go to the executor together (Exchange
-/// then starts a PowerShell process only once). Every change goes to the change log.
+/// then starts a PowerShell process only once). Every change goes to the change log, as soon as its series is done: a plan
+/// can take hours (R22), and what it did must be known when the app stops in the meantime.
 /// </summary>
 public sealed class PlanExecutor
 {
@@ -140,6 +141,15 @@ public sealed class PlanExecutor
         CancellationToken cancel = default)
     {
         var results = new Dictionary<Guid, ChangeResult>();
+        var planId = Guid.NewGuid();
+        void Done(Change w, ChangeResult r)
+        {
+            results[w.Id] = r;
+            _changeLog.Write(new LogEntry(DateTimeOffset.Now, _user(), context, w.SystemText, w.ChangeAction.ToString(), w.Target, w.TargetName,
+                w.Description, new Dictionary<string, string>(w.Parameters), r.Status.ToString(), r.Message,
+                planId, w.Id, w.Previous is null ? null : new Dictionary<string, string>(w.Previous)));
+        }
+
         var notDone = plan.Where(w => !w.Selected).Select(w => w.Id).ToHashSet();
 
         var index = 0;
@@ -166,7 +176,15 @@ public sealed class PlanExecutor
                 if (w.DependentOf is { } start && (notDone.Contains(start)
                                                    || (results.TryGetValue(start, out var r) && r.Status != ResultStatus.Succeeded)))
                 {
-                    results[w.Id] = ChangeResult.Skip(w, Texts.T["code.plan-executor.skipped-an-earlier-step-this"]);
+                    Done(w, ChangeResult.Skip(w, Texts.T["code.plan-executor.skipped-an-earlier-step-this"]));
+                    notDone.Add(w.Id);
+                    continue;
+                }
+
+                // Stopped by the administrator: only what has to be taken away again still runs
+                if (cancel.IsCancellationRequested && !w.Always)
+                {
+                    Done(w, ChangeResult.Skip(w, Texts.T["plan.stopped"]));
                     notDone.Add(w.Id);
                     continue;
                 }
@@ -175,7 +193,7 @@ public sealed class PlanExecutor
                 // allowed
                 if (_refuse?.Invoke(w) is { } reason)
                 {
-                    results[w.Id] = ChangeResult.Error(w, Texts.T.Format("executor.refused", reason));
+                    Done(w, ChangeResult.Error(w, Texts.T.Format("executor.refused", reason)));
                     notDone.Add(w.Id);
                     continue;
                 }
@@ -198,7 +216,9 @@ public sealed class PlanExecutor
             {
                 try
                 {
-                    outcome = await executor.ExecuteAsync(series, cancel);
+                    // Access for a while is given or taken in full: cut off halfway, nobody would know whether it is there
+                    var whole = series.Any(w => w.Always || w.P(MailboxExportPlans.Temporary).Length > 0);
+                    outcome = await executor.ExecuteAsync(series, progress, whole ? CancellationToken.None : cancel);
                 }
                 catch (Exception ex)
                 {
@@ -208,23 +228,12 @@ public sealed class PlanExecutor
 
             foreach (var w in series)
             {
-                results[w.Id] = outcome.FirstOrDefault(u => u.ChangeId == w.Id)
-                                   ?? ChangeResult.Error(w, Texts.T["code.plan-executor.no-result-received"]);
+                Done(w, outcome.FirstOrDefault(u => u.ChangeId == w.Id) ?? ChangeResult.Error(w, Texts.T["code.plan-executor.no-result-received"]));
                 if (results[w.Id].Status != ResultStatus.Succeeded)
                 {
                     notDone.Add(w.Id);
                 }
             }
-        }
-
-        var user = _user();
-        var planId = Guid.NewGuid();
-        foreach (var w in plan.Where(w => results.ContainsKey(w.Id)))
-        {
-            var r = results[w.Id];
-            _changeLog.Write(new LogEntry(DateTimeOffset.Now, user, context, w.SystemText, w.ChangeAction.ToString(), w.Target, w.TargetName,
-                w.Description, new Dictionary<string, string>(w.Parameters), r.Status.ToString(), r.Message,
-                planId, w.Id, w.Previous is null ? null : new Dictionary<string, string>(w.Previous)));
         }
 
         return plan.Where(w => results.ContainsKey(w.Id)).Select(w => results[w.Id]).ToList();

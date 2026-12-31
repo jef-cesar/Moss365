@@ -46,6 +46,15 @@ public interface IAppEnvironment
 
     /// <summary>Asks for a folder in a window of Windows; null when nothing was chosen.</summary>
     string? ChooseFolder(string title) => null;
+
+    /// <summary>Windows can ask where a new file goes (R22); elsewhere the path is typed.</summary>
+    bool CanChooseFile => false;
+
+    /// <summary>The window "Save as" of Windows for a new Outlook data file; never one that already exists. Null when nothing was chosen.</summary>
+    string? ChooseNewFile(string title, string name) => null;
+
+    /// <summary>Keeps the PC awake until the result is disposed: saving a mailbox can take hours (R22).</summary>
+    IDisposable? StayAwake() => null;
 }
 
 /// <summary>The Windows Task Scheduler for reading without a window (R18): one task per tenant.</summary>
@@ -65,6 +74,13 @@ public interface IUnattendedScheduler
 /// third path, for compatibility with older tests).</summary>
 public sealed record FixedEnvironment(string InventoryBase, string ConfigDefaultPath, string ConfigUsersPath, string? Export = null, string? Scripts = null) : IAppEnvironment
 {
+    /// <summary>What the window "Save as" gives, for tests (R22): from the proposed name to a path, or null.</summary>
+    public Func<string, string?>? SaveAs { get; init; }
+
+    public bool CanChooseFile => SaveAs is not null;
+
+    public string? ChooseNewFile(string title, string name) => SaveAs?.Invoke(name);
+
     /// <summary>A Task Scheduler for tests (R18).</summary>
     public IUnattendedScheduler? Scheduler { get; set; }
 
@@ -773,6 +789,9 @@ public sealed partial class ManagementState
         var data = Data;
         var config = Config;
         var user = User;
+        // Saving a mailbox (R22) goes on in the background of the screens, and can be stopped
+        using var saving = BeginSaving(plan, progress);
+        using var stop = saving is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancel, saving.Token);
         // The engine refuses what the profile does not allow, every change to Conditional Access that does not
         // exclude the emergency accounts or locks yourself out (also on undo or a scheduled plan), and wiping a
         // personal device
@@ -780,7 +799,8 @@ public sealed partial class ManagementState
                 w => PermissionTable.Refusal(roles, w, data) ?? CaSafety.Refusal(w, data, config, user) ?? Core.Devices.DeviceSafety.Refusal(w)
                      ?? Core.Setup.PermissionParts.Refusal(w, config.PermissionParts) ?? Core.Setup.GoogleParts.Refusal(w, config.PermissionParts)
                      ?? Core.Security.TenantAdvice.Refusal(w) ?? Core.Security.ExchangeAdvice.Refusal(w))
-            .ExecuteAsync(plan, context, progress, cancel);
+            .ExecuteAsync(plan, context, saving ?? progress, stop?.Token ?? cancel);
+        saving?.Finished(results);
         // No context: it often contains a name ("Uitstroom ..."); only counts and kinds of actions
         Log.Information("Plan uitgevoerd: {Gelukt} gelukt, {Mislukt} mislukt, {Overgeslagen} overgeslagen; acties {Acties}",
             results.Count(r => r.Status == ResultStatus.Succeeded), results.Count(r => r.Status == ResultStatus.Failed),

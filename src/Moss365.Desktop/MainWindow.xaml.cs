@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         Resources.Add("services", provider);
 
         InitializeComponent();
-        Closing += (_, e) => e.Cancel = !CanClose(hub);
+        Closing += (_, e) => e.Cancel = !_mayClose && !CanClose(hub);
         Closed += (_, _) => hub.Dispose();
     }
 
@@ -84,9 +84,50 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private bool _mayClose;
+    private bool _stopping;
+
+    /// <summary>Stops the saving of a mailbox (R22) and closes once its plan took the access away again.</summary>
+    private async Task StopAndCloseAsync(TenantHub hub, IReadOnlyList<ManagementState> saving)
+    {
+        _stopping = true;
+        IsEnabled = false;
+        foreach (var s in saving)
+        {
+            s.StopSaving();
+        }
+
+        // Exchange can take a while; what is left then is shown at the next start
+        var done = Task.WhenAll(saving.Select(s => s.Saving?.Done ?? Task.CompletedTask));
+        await Task.WhenAny(done, Task.Delay(TimeSpan.FromMinutes(3)));
+        _stopping = false;
+        IsEnabled = true;
+        if (!done.IsCompleted || CanClose(hub))
+        {
+            _mayClose = true;
+            Close();
+        }
+    }
+
     /// <summary>If something is still open in any tenant (not saved, plan ready, form filled in), ask first.</summary>
     private bool CanClose(TenantHub hub)
     {
+        if (_stopping)
+        {
+            return false;
+        }
+
+        if (hub.Opened.Where(s => s.Saving is { Busy: true }).ToList() is { Count: > 0 } saving)
+        {
+            var question = Moss365.Core.Localization.Texts.T.Format("mailbox-export.close", string.Join(", ", saving.Select(s => s.Saving!.Name)));
+            if (MessageBox.Show(this, question, "Moss365", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            {
+                _ = StopAndCloseAsync(hub, saving);
+            }
+
+            return false;
+        }
+
         var open = hub.Opened.SelectMany(s => s.Pending.Everything.Select(i => i with { Screen = $"{s.Tenant.Name}: {(i.Screen.Length > 0 ? i.Screen : i.FilePath)}" })).ToList();
         if (open.Count == 0)
         {

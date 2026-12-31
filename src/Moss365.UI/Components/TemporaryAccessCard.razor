@@ -1,0 +1,62 @@
+@* Access to a mailbox that a plan gave for saving it as PST and never took away again (R22): the app was closed in the
+   meantime, or Exchange could not be reached. Found back in the change log; shows nothing when there is none. *@
+@implements IDisposable
+@inject ManagementState State
+
+@if (State.Can(Permission.Manage) && (left.Count > 0 || plan is not null))
+{
+    <section class="kb-kaart" id="tijdelijke-toegang">
+        <h2>@T["mailbox-export.left.title"] <PlatformLabel Platform="Platform.ExchangeOnline" /></h2>
+        @foreach (var t in left)
+        {
+            var access = t;
+            <div class="kb-melding">
+                @T.Format("mailbox-export.left.text", t.Administrator, t.Name, t.Since.LocalDateTime)
+                <button class="kb-knop kb-klein" @onclick="() => plan = new[] { MailboxExportPlans.TakeAway(access) }">@T["mailbox-export.left.take"]</button>
+            </div>
+        }
+        @if (plan is not null)
+        {
+            <PlanView Plan="plan" Context="@($"Postvak {plan[0].TargetName}")" Title="@T["mailbox-export.left.take"]" Executed="Look" />
+        }
+    </section>
+}
+
+@code {
+    /// <summary>The address of one mailbox; null = all of them.</summary>
+    [Parameter] public string? Mailbox { get; set; }
+
+    private IReadOnlyList<TemporaryAccess> left = Array.Empty<TemporaryAccess>();
+    private IReadOnlyList<Change>? plan;
+    private string? shown;
+    private bool? busy;
+
+    protected override void OnInitialized() => State.SavingChanged += Saving;
+
+    protected override void OnParametersSet()
+    {
+        // The change log is only read when it can have changed, not at every redraw of the page
+        if (busy is null || shown != Mailbox)
+        {
+            plan = null;
+            shown = Mailbox;
+            Look();
+        }
+    }
+
+    private void Look()
+    {
+        busy = State.Saving is { Busy: true };
+        left = State.TemporaryAccess(Mailbox);
+    }
+
+    private void Saving()
+    {
+        if (busy != State.Saving is { Busy: true })
+        {
+            _ = InvokeAsync(() => { Look(); StateHasChanged(); });
+        }
+    }
+
+    public void Dispose() => State.SavingChanged -= Saving;
+}

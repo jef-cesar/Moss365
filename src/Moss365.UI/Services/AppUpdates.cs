@@ -65,6 +65,11 @@ public sealed class AppUpdates(IAppUpdater? updater, TenantHub hub)
                 output.Add(Texts.T.Format("code.app-updates.a-script-is-running", s.Tenant.Name));
             }
 
+            if (s.Saving is { Busy: true } saving)
+            {
+                output.Add(Texts.T.Format("mailbox-export.blocks", s.Tenant.Name, saving.Name));
+            }
+
             if (s.Pending.Everything.Count > 0)
             {
                 output.Add(Texts.T.Format("code.app-updates.something-is-still-open-a", s.Tenant.Name, s.Pending.Everything.Count));

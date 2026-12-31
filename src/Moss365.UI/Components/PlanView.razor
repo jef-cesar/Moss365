@@ -22,6 +22,10 @@
                 {
                     <br />@T["plan.exchange"]
                 }
+                @if (SavesMailbox)
+                {
+                    <br />@T["mailbox-export.plan.long"]
+                }
             </p>
             @if (Run is null && State.MissingConnections(Plan) is { Count: > 0 } ontbreekt)
             {
@@ -85,7 +89,11 @@
                     <button class="kb-knop kb-gevaar" disabled="@(busy || (Selected > BulkPlans.LargePlan && !largeConfirmed))" @onclick="Execute">@T.Format("plan.yes", State.Tenant.Name)</button>
                     <button class="kb-knop" disabled="@busy" @onclick="() => confirm = false">@T["action.cancel"]</button>
                 }
-                @if (progress is not null) { <span class="kb-zacht">@progress</span> }
+                @if (progress is not null) { <span class="kb-zacht" role="status">@progress</span> }
+                @if (busy && State.Saving is { Busy: true } saving && SavesMailbox)
+                {
+                    <button class="kb-knop" disabled="@saving.Stopping" @onclick="State.StopSaving">@T[saving.Stopping ? "mailbox-export.stopping" : "mailbox-export.stop"]</button>
+                }
             </div>
             @if (error is not null) { <div class="kb-melding kb-fout">@error</div> }
         }
@@ -124,6 +132,9 @@
     private IReadOnlyList<Change>? previousPlan;
 
     private int Selected => Plan.Count(w => w.Selected);
+
+    /// <summary>Saves a mailbox (R22): that takes long, and the administrator may go on working on another page.</summary>
+    private bool SavesMailbox => Plan.Any(w => w.Selected && w.ChangeAction == ChangeAction.ExchangeExportMailbox);
 
     private string? Refused(Change w) => PermissionTable.Refusal(State.Roles, w, State.Data);
 
@@ -164,7 +175,7 @@
         }
 
         path = now;
-        if (discarded || results is not null || Plan.Count == 0)
+        if (discarded || results is not null || Plan.Count == 0 || (busy && SavesMailbox))
         {
             State.Pending.Route(path, OpenKind.Plan, this);
             return;
@@ -233,6 +244,7 @@
     {
         busy = true;
         error = null;
+        Report();
         try
         {
             var reporter = new Progress<string>(t =>
@@ -253,6 +265,7 @@
             busy = false;
             confirm = false;
             progress = null;
+            Report();
         }
     }
 }

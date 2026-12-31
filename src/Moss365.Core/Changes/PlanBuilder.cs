@@ -130,8 +130,11 @@ public sealed class OffboardingOptions
     /// <summary>Drive and Calendar of Google to the successor.</summary>
     public bool TransferData { get; set; }
 
-    /// <summary>The Gmail mailbox as PST through Google Vault.</summary>
+    /// <summary>The mailbox as PST: Gmail through Google Vault, Exchange Online in the file of <see cref="ExportPath"/>.</summary>
     public bool ExportMailbox { get; set; }
+
+    /// <summary>The file for the mailbox of Exchange Online (R22), chosen in the window Save as.</summary>
+    public string? ExportPath { get; set; }
 
     /// <summary>The organisational unit of Google to move the account to; empty = leave it where it is.</summary>
     public string? GoogleOrgUnit { get; set; }

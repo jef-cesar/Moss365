@@ -119,7 +119,7 @@ public sealed partial class ManagementState
     /// <summary>Shows the organisation as it was at a moment, read only. Returns an error, or null.</summary>
     public string? ShowAsOf(DateTimeOffset moment)
     {
-        if (TaskBusy || ScriptBusy)
+        if (AnythingBusy)
         {
             return Texts.T["code.management-state-history.wait-until-the-task-is"];
         }

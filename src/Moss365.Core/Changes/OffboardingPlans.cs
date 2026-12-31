@@ -31,6 +31,12 @@ public sealed record OffboardingContext
 
     /// <summary>The Intune devices as last read; null when they were not read.</summary>
     public IReadOnlyList<IntuneDevice>? Devices { get; init; }
+
+    /// <summary>The parts of Microsoft 365 that are on.</summary>
+    public IReadOnlyList<string> Parts { get; init; } = Array.Empty<string>();
+
+    /// <summary>Whether the administrator can read the mailbox in Exchange Online (R22); only asked when it has to be saved.</summary>
+    public MailboxAccess? Mailbox { get; init; }
 }
 
 /// <summary>The offboarding of a person over all their platforms: the plan, what has to be known next to it, and the
@@ -93,8 +99,65 @@ public static class OffboardingPlans
             notes.AddRange(deviceNotes);
         }
 
+        if (options.ExportMailbox && !(context.Mail == MailSystem.Gmail && person.Google is not null))
+        {
+            SaveMailbox(data, person, options, context, plan, notes);
+        }
+
         return new OffboardingOutcome(plan, notes, later, later.Count > 0 ? until : null);
     }
+
+    /// <summary>
+    /// The mailbox of Exchange Online as an Outlook data file (R22). Everything that does not touch the mailbox goes first;
+    /// saving can take hours. What can take the mailbox away (the licences, also those of a group, and a move out of the
+    /// synchronisation) only runs once the file is there.
+    /// </summary>
+    private static void SaveMailbox(InventoryData data, Person person, OffboardingOptions options, OffboardingContext context, List<Change> plan, List<string> notes)
+    {
+        if (context.Mail != MailSystem.ExchangeOnline || person.Entra is not { } entra)
+        {
+            notes.Add(Texts.T.Format("offboarding.export.elsewhere", MailLocations.Name(context.Mail)));
+            return;
+        }
+
+        var outcome = PermissionParts.IsOn(context.Parts, PermissionParts.MailboxExport)
+            ? MailboxExportPlans.Build(new MailboxToSave(entra.Mail is { Length: > 0 } address ? address : entra.UserPrincipalName, person.Name, entra.Id),
+                options.ExportPath, context.Mailbox ?? new MailboxAccess(null, null))
+            : new PlanOutcome(Array.Empty<Change>(), new[] { Texts.T["mailbox-export.part-off"] });
+        var risky = plan.Where(w => TakesMailboxAway(data, w)).ToList();
+        if (outcome.Plan.Count == 0)
+        {
+            notes.AddRange(outcome.Errors);
+            if (risky.Any(w => w.Selected))
+            {
+                notes.Add(Texts.T["offboarding.export.not-planned"]);
+                risky.ForEach(w => w.Selected = false);
+            }
+
+            return;
+        }
+
+        var save = outcome.Plan.First(w => w.ChangeAction == ChangeAction.ExchangeExportMailbox);
+        plan.RemoveAll(risky.Contains);
+        var convert = plan.Where(w => w.ChangeAction == ChangeAction.ExchangeConvertToSharedMailbox).ToList();
+        plan.RemoveAll(convert.Contains);
+        plan.AddRange(outcome.Plan);
+        plan.AddRange(convert);
+        plan.AddRange(risky.Select(w => w.After(save.Id)));
+        if (risky.Any(w => w.Selected))
+        {
+            notes.Add(Texts.T["offboarding.export.first"]);
+        }
+    }
+
+    private static bool TakesMailboxAway(InventoryData data, Change w) => w.ChangeAction switch
+    {
+        ChangeAction.GraphRemoveLicences or ChangeAction.AdMove => true,
+        ChangeAction.GraphRemoveGroupMember => data.CloudGroups.GetValueOrDefault(w.P("groepId"))?.GroupLicence == true,
+        ChangeAction.AdRemoveGroupMember => data.CloudGroups.Values.Any(g => g.GroupLicence && g.FromAd && data.FindAdGroupBySam(g.OnPremisesSamAccountName)
+            is { } ad && string.Equals(ad.DistinguishedName, w.P("groepDn"), StringComparison.OrdinalIgnoreCase)),
+        _ => false,
+    };
 
     private static Person? Successor(InventoryData data, Person person, OffboardingOptions options, List<string> notes)
     {
@@ -229,16 +292,9 @@ public static class OffboardingPlans
             Add(GoogleLeaver.Transfer(google, successor?.Google, context.GoogleParts));
         }
 
-        if (options.ExportMailbox)
+        if (options.ExportMailbox && context.Mail == MailSystem.Gmail)
         {
-            if (context.Mail == MailSystem.Gmail)
-            {
-                Add(GoogleLeaver.Export(google, context.GoogleParts));
-            }
-            else
-            {
-                notes.Add(Texts.T.Format("offboarding.export.elsewhere", MailLocations.Name(context.Mail)));
-            }
+            Add(GoogleLeaver.Export(google, context.GoogleParts));
         }
 
         void Add(PlanOutcome o)
