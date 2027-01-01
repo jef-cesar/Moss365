@@ -313,6 +313,10 @@ public sealed partial class PlanScreenTests
         Do(page, () => page.FindAll("button").First(b => b.TextContent == "Controleren met gcloud").Click());
         page.WaitForAssertion(() => Assert.Contains("Wat gcloud doet in het project", page.Markup, StringComparison.Ordinal));
         Assert.Equal("moss365-contoso", s.Settings.GoogleProjectId);
+
+        // Without the service account there is no client id to delegate to: the wizard says what comes first and shows no link
+        Assert.Contains("komt na het serviceaccount", page.Find("#google-inrichten ol").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain(page.FindAll("#google-inrichten a"), l => l.GetAttribute("href") == GoogleSetup.DelegationUrl);
         ConfirmSteady(page, () => { });
         page.WaitForAssertion(() => Assert.Contains(cloud.Executed, w => w.ChangeAction == ChangeAction.GcloudCreateGmailKey));
         Assert.Equal(new[] { ChangeAction.GcloudCreateProject, ChangeAction.GcloudEnableServices, ChangeAction.GcloudCreateServiceAccount, ChangeAction.GcloudCreateGmailKey },
@@ -326,6 +330,8 @@ public sealed partial class PlanScreenTests
 
         // Checked again: nothing is left to do by command, the delegation stays by hand with the client id
         page.WaitForAssertion(() => Assert.Contains("1234567890", page.Find("#google-inrichten").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(page.FindAll("#google-inrichten a"), l => l.GetAttribute("href") == GoogleSetup.DelegationUrl));
+        Assert.DoesNotContain("komt na het serviceaccount", page.Markup, StringComparison.Ordinal);
         Assert.Empty(s.GoogleSetupAssessment!.Plan);
     }
 }

@@ -4440,7 +4440,7 @@
   "google-setup.step3": "3. À mão (o Google não tem comando para isso)",
   "google-setup.manual.consent": "A tela de consentimento OAuth, do tipo Interno (somente contas da organização).",
   "google-setup.manual.client": "Um cliente OAuth do tipo app para computador; preencha acima o ID do cliente e o segredo.",
-  "google-setup.manual.delegation": "Para as configurações do Gmail, como superadministrador: Segurança, Controles de API, Delegação em todo o domínio, Adicionar, com este ID do cliente e estes escopos.",
+  "google-setup.manual.delegation": "Para as configurações do Gmail, como superadministrador: Segurança, Controles de API, Delegação em todo o domínio, Adicionar, com este ID do cliente e estes escopos. É o número da conta de serviço, não o cliente OAuth.",
   "google-setup.open-console": "Abrir o console",
   "google-setup.open-admin": "Abrir o console de administração",
   "google-setup.after-manual": "Depois de cada passo manual: verifique novamente, e a visão geral diz se funcionou.",
@@ -4945,5 +4945,6 @@
   "offboarding.export.change": "Escolher outro lugar…",
   "offboarding.export.first": "A caixa de correio é salva primeiro. As licenças, os grupos que dão uma licença e a mudança para outra OU só vêm quando o arquivo estiver completo, porque a caixa pode desaparecer com eles.",
   "offboarding.export.not-planned": "A caixa de correio não pode ser salva agora. As licenças, os grupos que dão uma licença e a mudança para outra OU por isso não estão marcados: a caixa pode desaparecer com eles.",
-  "mailbox-export.access.no-undo": "esse acesso foi só temporário, para salvar a caixa de correio"
+  "mailbox-export.access.no-undo": "esse acesso foi só temporário, para salvar a caixa de correio",
+  "google-setup.manual.delegation-first": "A delegação em todo o domínio (para as configurações do Gmail) vem depois da conta de serviço: execute primeiro o plano acima. Depois esta etapa mostra o ID do cliente e os escopos para copiar. O ID do cliente OAuth (termina em apps.googleusercontent.com) não funciona ali."
 }

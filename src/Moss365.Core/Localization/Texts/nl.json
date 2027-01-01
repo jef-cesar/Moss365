@@ -4440,7 +4440,7 @@
   "google-setup.step3": "3. Met de hand (Google heeft hier geen opdracht voor)",
   "google-setup.manual.consent": "Het OAuth-toestemmingsscherm, van het type Intern (alleen accounts van de organisatie).",
   "google-setup.manual.client": "Een OAuth-client van het type Desktop-app; vul de client-ID en het geheim hierboven in.",
-  "google-setup.manual.delegation": "Voor de Gmail-instellingen, als superbeheerder: Beveiliging, API-beheer, Domeinbrede delegatie, Nieuwe toevoegen, met deze client-ID en deze scopes.",
+  "google-setup.manual.delegation": "Voor de Gmail-instellingen, als superbeheerder: Beveiliging, API-functies, Domeinbrede machtiging, Nieuw toevoegen, met deze client-ID en deze scopes (Google noemt ze bereiken). Het is het nummer van het serviceaccount, niet de OAuth-client.",
   "google-setup.open-console": "Console openen",
   "google-setup.open-admin": "Beheerconsole openen",
   "google-setup.after-manual": "Na elke stap met de hand: controleer opnieuw, en het overzicht zegt of het gelukt is.",
@@ -4945,5 +4945,6 @@
   "offboarding.export.change": "Andere plaats kiezen…",
   "offboarding.export.first": "De mailbox wordt eerst bewaard. De licenties, de groepen die een licentie geven en de verhuis naar een andere OU volgen pas als het bestand volledig is, omdat de mailbox daarmee kan verdwijnen.",
   "offboarding.export.not-planned": "De mailbox kan nu niet bewaard worden. De licenties, de groepen die een licentie geven en de verhuis naar een andere OU staan daarom niet aangevinkt: de mailbox kan daarmee verdwijnen.",
-  "mailbox-export.access.no-undo": "deze toegang was er maar tijdelijk, om de mailbox te bewaren"
+  "mailbox-export.access.no-undo": "deze toegang was er maar tijdelijk, om de mailbox te bewaren",
+  "google-setup.manual.delegation-first": "De domeinbrede machtiging (voor de Gmail-instellingen) komt na het serviceaccount: voer eerst het plan hierboven uit. Daarna toont deze stap de client-ID en de scopes om te kopiëren. De client-ID van de OAuth-client (die eindigt op apps.googleusercontent.com) werkt daar niet."
 }

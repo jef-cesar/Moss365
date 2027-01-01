@@ -4440,7 +4440,7 @@
   "google-setup.step3": "3. Von Hand (Google hat dafür keinen Befehl)",
   "google-setup.manual.consent": "Der OAuth-Zustimmungsbildschirm, vom Typ Intern (nur Konten der Organisation).",
   "google-setup.manual.client": "Ein OAuth-Client vom Typ Desktop-App; tragen Sie Client-ID und Geheimnis oben ein.",
-  "google-setup.manual.delegation": "Für die Gmail-Einstellungen, als Super-Administrator: Sicherheit, API-Steuerung, Domainweite Delegierung, Neu hinzufügen, mit dieser Client-ID und diesen Bereichen.",
+  "google-setup.manual.delegation": "Für die Gmail-Einstellungen, als Super-Administrator: Sicherheit, API-Steuerung, Domainweite Delegierung, Neu hinzufügen, mit dieser Client-ID und diesen Bereichen. Es ist die Nummer des Dienstkontos, nicht der OAuth-Client.",
   "google-setup.open-console": "Konsole öffnen",
   "google-setup.open-admin": "Admin-Konsole öffnen",
   "google-setup.after-manual": "Nach jedem Schritt von Hand: prüfen Sie erneut, und die Übersicht sagt, ob es geklappt hat.",
@@ -4945,5 +4945,6 @@
   "offboarding.export.change": "Anderen Ort wählen…",
   "offboarding.export.first": "Das Postfach wird zuerst gespeichert. Die Lizenzen, die Gruppen, die eine Lizenz geben, und das Verschieben in eine andere OU folgen erst, wenn die Datei vollständig ist, weil das Postfach damit verschwinden kann.",
   "offboarding.export.not-planned": "Das Postfach kann jetzt nicht gespeichert werden. Die Lizenzen, die Gruppen, die eine Lizenz geben, und das Verschieben in eine andere OU sind deshalb nicht angekreuzt: Das Postfach kann damit verschwinden.",
-  "mailbox-export.access.no-undo": "dieser Zugriff bestand nur vorübergehend, um das Postfach zu speichern"
+  "mailbox-export.access.no-undo": "dieser Zugriff bestand nur vorübergehend, um das Postfach zu speichern",
+  "google-setup.manual.delegation-first": "Die domainweite Delegierung (für die Gmail-Einstellungen) kommt nach dem Dienstkonto: Führen Sie zuerst den Plan oben aus. Danach zeigt dieser Schritt die Client-ID und die Bereiche zum Kopieren. Die Client-ID des OAuth-Clients (sie endet auf apps.googleusercontent.com) funktioniert dort nicht."
 }

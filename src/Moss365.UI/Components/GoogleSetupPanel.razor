@@ -59,9 +59,14 @@
             @if (GmailOn)
             {
                 <li>
-                    @T["google-setup.manual.delegation"] <a href="@GoogleSetup.DelegationUrl" target="_blank" rel="noopener">@T["google-setup.open-admin"]</a>
-                    @if (DelegationClientId is { Length: > 0 } id)
+                    @if (DelegationClientId is not { Length: > 0 } id)
                     {
+                        @* Without the service account there is nothing to fill in there yet, and the OAuth client is the wrong one *@
+                        @T["google-setup.manual.delegation-first"]
+                    }
+                    else
+                    {
+                        @T["google-setup.manual.delegation"] <a href="@GoogleSetup.DelegationUrl" target="_blank" rel="noopener">@T["google-setup.open-admin"]</a>
                         <div class="kb-raster">
                             <div class="kb-veld"><span>@T["connections.gmail.client-id"]</span><CopyField Value="@id" Label="@T["connections.gmail.client-id"]" /></div>
                             <div class="kb-veld"><span>@T["connections.gmail.scopes"]</span><CopyField Value="@GmailScopes" Label="@T["connections.gmail.scopes"]" /></div>
