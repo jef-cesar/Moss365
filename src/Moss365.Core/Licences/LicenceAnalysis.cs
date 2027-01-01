@@ -98,7 +98,7 @@ public static class LicenceAnalysis
                     $"{string.Join(", ", duplicates)} zit al in {string.Join(", ", licences.Except(duplicates, StringComparer.OrdinalIgnoreCase))}."));
             }
 
-            var last = Statistic.LastSignIn(p);
+            var last = Statistic.LastMicrosoftSignIn(p);
             if (last is null || last < now.AddDays(-unusedDays))
             {
                 output.Add(new WastedLicence(p, WasteKind.Unused, licences, last is null ? Texts.T["code.licence-analysis.never-signed-in-or-unknown"] : Texts.T.Format("code.licence-analysis.last-signed-in-on", last)));

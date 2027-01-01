@@ -67,7 +67,7 @@
                             {
                                 var p = State.Data.SearchPerson(key);
                                 <div>
-                                    @if (p is not null) { <a href="gebruiker/@Uri.EscapeDataString(key)">@p.Name</a> <span class="kb-zacht">@p.Source</span> }
+                                    @if (p is not null) { <a href="gebruiker/@Uri.EscapeDataString(key)">@p.Name</a> <SystemTags Systems="p.Systems" Off="p.SystemsOff" /> }
                                     else { <span>@key</span> }
                                 </div>
                             }

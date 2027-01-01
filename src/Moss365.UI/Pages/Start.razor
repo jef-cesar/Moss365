@@ -9,7 +9,7 @@
 <h1>@T["menu.start"]</h1>
 
 <p class="kb-zacht">
-    @Html("start.intro", Systems)
+    @Html(State.HasAd || State.HasMicrosoft365 ? "start.intro" : "start.intro.google", Systems)
 </p>
 
 <p>@T["start.current"] <strong>@State.Data.Origin</strong>@if (State.LoadedOn is { } t) { @T.Format("start.loadedat", t) }</p>
@@ -99,7 +99,7 @@
             <Tile Kpi="Kpis.Source(g.Key)" />
         }
     </div>
-    @if (State.HasAd && State.HasMicrosoft365)
+    @if (State.HasAd && State.HasMicrosoft365 && !State.HasGoogle)
     {
     <p class="kb-zacht">
         @T["start.accounts.help"]

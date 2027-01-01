@@ -152,7 +152,7 @@ public static class PlanBuilder
     // ---------------------------------------------------------------- spiegelgebruiker
 
     /// <summary>The groups with status Add become changes along the right route (AD, Graph or Exchange).</summary>
-    public static IReadOnlyList<Change> Mirror(InventoryData data, IReadOnlyList<MirrorRule> rules, Person target)
+    public static IReadOnlyList<Change> Mirror(InventoryData data, IReadOnlyList<MirrorRule> rules, Person target, IReadOnlyList<string>? googleDomains = null)
     {
         var plan = new List<Change>();
         var adDns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -184,6 +184,13 @@ public static class PlanBuilder
                     break;
                 case ("Cloud", WriteRoute.Exchange) when target.Entra is not null:
                     plan.Add(ExchangeAddMember(target.Entra.UserPrincipalName, target.Name, data.CloudGroups.GetValueOrDefault(r.GroupId), r.Group, r.GroupId));
+                    break;
+                case ("Google", WriteRoute.Google) when target.Google is not null:
+                    if (data.GoogleGroups.FirstOrDefault(g => GroupRow.GooglePrefix + g.Id == r.GroupId) is { } google)
+                    {
+                        plan.AddRange(Google.GoogleGroupPlans.AddMember(data, google, target.Google.PrimaryEmail, Google.GoogleGroupPlans.Member, null, googleDomains ?? Array.Empty<string>(), null).Plan);
+                    }
+
                     break;
             }
         }

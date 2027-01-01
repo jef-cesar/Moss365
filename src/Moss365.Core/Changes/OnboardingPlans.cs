@@ -70,7 +70,22 @@ public static class OnboardingPlans
             warnings.AddRange(o.Errors);
         }
 
-        // The groups of the job profile and of the person to take over from; always as an ordinary member
+        Add(Groups(data, profile, request.Mirror, made.Email, google));
+
+        if (request.GoogleLicence is { Length: > 0 } licence && licence.Split('|') is [var product, var sku])
+        {
+            Add(GoogleGroupPlans.AssignLicence(data, new GoogleUser { PrimaryEmail = made.Email }, product, sku, google.Parts));
+        }
+
+        return proposal with { Errors = errors, Warnings = warnings, Now = now };
+    }
+
+    /// <summary>The groups in Google of the job profile and of the person to take over from; always as an ordinary member.
+    /// Also for a new user that only comes in Google (U46).</summary>
+    public static PlanOutcome Groups(InventoryData data, JobProfile? profile, Person? mirror, string email, GoogleOnboardingContext google)
+    {
+        var plan = new List<Change>();
+        var notes = new List<string>();
         var groups = new Dictionary<string, GoogleGroup>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in profile?.GoogleGroups ?? new List<string>())
         {
@@ -80,7 +95,7 @@ public static class OnboardingPlans
             }
             else
             {
-                warnings.Add(Texts.T.Format("code.cloud-user-plans.group-not-found-skipped", name));
+                notes.Add(Texts.T.Format("code.cloud-user-plans.group-not-found-skipped", name));
             }
         }
 
@@ -89,28 +104,24 @@ public static class OnboardingPlans
             groups[m.Group.Email] = m.Group;
         }
 
-        if (request.Mirror?.Google is not null && google.GroupsFollow is null && google.MirrorGroups is null)
+        if (mirror?.Google is not null && google.GroupsFollow is null && google.MirrorGroups is null)
         {
-            warnings.Add(Texts.T.Format("offboarding.google.groups-not-read", google.MirrorNote ?? Texts.T["google.not-available"]));
+            notes.Add(Texts.T.Format("offboarding.google.groups-not-read", google.MirrorNote ?? Texts.T["google.not-available"]));
         }
 
         if (groups.Count > 0 && google.GroupsFollow is { } groupsFrom)
         {
-            warnings.Add(Texts.T.Format("google.group.members-follow", Platforms.Name(groupsFrom)));
-        }
-        else
-        {
-            foreach (var g in groups.Values.OrderBy(g => g.Email, StringComparer.OrdinalIgnoreCase))
-            {
-                Add(GoogleGroupPlans.AddMember(data, g, made.Email, GoogleGroupPlans.Member, null, google.Domains, null));
-            }
+            notes.Add(Texts.T.Format("google.group.members-follow", Platforms.Name(groupsFrom)));
+            return PlanOutcome.Of(plan, notes);
         }
 
-        if (request.GoogleLicence is { Length: > 0 } licence && licence.Split('|') is [var product, var sku])
+        foreach (var outcome in groups.Values.OrderBy(g => g.Email, StringComparer.OrdinalIgnoreCase)
+                     .Select(g => GoogleGroupPlans.AddMember(data, g, email, GoogleGroupPlans.Member, null, google.Domains, null)))
         {
-            Add(GoogleGroupPlans.AssignLicence(data, new GoogleUser { PrimaryEmail = made.Email }, product, sku, google.Parts));
+            plan.AddRange(outcome.Plan);
+            notes.AddRange(outcome.Errors);
         }
 
-        return proposal with { Errors = errors, Warnings = warnings, Now = now };
+        return PlanOutcome.Of(plan, notes);
     }
 }

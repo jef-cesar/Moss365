@@ -15,9 +15,12 @@ public sealed partial class PlanScreenTests
 {
     /// <summary>A tenant with AD, Microsoft 365 and Google, read once, with a test context on its state.</summary>
     private (TenantHub Hub, FakeFactory Factory, ManagementState State, Bunit.TestContext Context) GoogleTenant(string name, GoogleData? data = null, params string[] parts)
+        => GoogleTenantWith(TenantSystems.Both | TenantSystems.GoogleWorkspace, name, data, parts);
+
+    private (TenantHub Hub, FakeFactory Factory, ManagementState State, Bunit.TestContext Context) GoogleTenantWith(TenantSystems systems, string name, GoogleData? data = null, params string[] parts)
     {
         var (hub, factories, _) = Hub(name);
-        hub.Update(hub.CurrentTenant with { Systems = TenantSystems.Both | TenantSystems.GoogleWorkspace });
+        hub.Update(hub.CurrentTenant with { Systems = systems });
         var s = hub.Current;
         var factory = factories[hub.CurrentTenant.Id];
         factory.GoogleFake = new FakeGoogleConnection(data ?? GoogleSample()) { Writer = factory };
@@ -122,11 +125,12 @@ public sealed partial class PlanScreenTests
         var (hub, f, s, ctx) = GoogleTenant("g2-nieuw");
         using var _ = hub;
         using var __ = ctx;
-        Assert.True(Access.FitsTenant("google-nieuw", s.Systems));
-        Assert.False(Access.FitsTenant("google-nieuw", TenantSystems.Both));
-        Assert.Equal(Moss365.Core.Permissions.Permission.Actions, Access.ForPath("google-nieuw"));
+        Assert.Equal(Moss365.Core.Permissions.Permission.Actions, Access.ForPath("nieuw"));
 
-        var page = ctx.RenderComponent<GoogleNewUser>();
+        // U46: one page for a new user, with the choice where the account comes
+        var page = ctx.RenderComponent<NewUser>();
+        Assert.Equal(new[] { "In AD", "Alleen in Microsoft 365", "Alleen in Google" }, page.FindAll("input[name='waar']").Select(i => i.GetAttribute("aria-label")));
+        Do(page, () => page.Find("input[name='waar'][aria-label='Alleen in Google']").Change(true));
         Do(page, () => page.FindAll("label").First(l => l.TextContent.TrimStart().StartsWith("Voornaam", StringComparison.Ordinal)).QuerySelector("input")!.Input("Lien"));
         Do(page, () => page.FindAll("label").First(l => l.TextContent.TrimStart().StartsWith("Achternaam", StringComparison.Ordinal)).QuerySelector("input")!.Input("Maes"));
         Do(page, () => page.FindAll("label").First(l => l.TextContent.TrimStart().StartsWith("Organisatie-eenheid", StringComparison.Ordinal)).QuerySelector("select")!.Change("/Zorg"));
@@ -155,7 +159,7 @@ public sealed partial class PlanScreenTests
         using var _ = hub;
         using var __ = ctx;
         Assert.True(Access.FitsTenant("google-groep/gg-1", s.Systems));
-        Assert.Contains("Team", ctx.RenderComponent<GoogleGroups>().Markup, StringComparison.Ordinal);
+        Assert.Contains("Team", ctx.RenderComponent<Groups>().Markup, StringComparison.Ordinal);
 
         var page = ctx.RenderComponent<GoogleGroupDetail>(p => p.Add(x => x.Id, "gg-1"));
         Assert.Empty(page.FindAll("#google-groep-leden table"));
@@ -178,9 +182,9 @@ public sealed partial class PlanScreenTests
         ConfirmSteady(page, () => page.Find("#google-groep-instellingen").QuerySelectorAll("button").First(b => b.TextContent == "Plan maken").Click());
         page.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleUpdateGroupSettings && w.P("whoCanJoin") == "ALL_IN_DOMAIN_CAN_JOIN"));
 
-        // A calendar resource, edited in its row
-        var resources = Settled(ctx, s, () => ctx.RenderComponent<GoogleResources>());
-        Do(resources, () => resources.Find("#bron-r-1 button").Click());
+        // A calendar resource: in the list of the rooms, edited on its own page
+        Assert.Equal("google-bron/r-1", ctx.RenderComponent<Rooms>().FindAll("a").First(a => a.TextContent == "Zaal 1").GetAttribute("href"));
+        var resources = Settled(ctx, s, () => ctx.RenderComponent<GoogleResourceDetail>(p => p.Add(x => x.Id, "r-1")));
         Do(resources, () => resources.Find("input[aria-label='Capaciteit']").Input("10"));
         ConfirmSteady(resources, () => resources.FindAll("button").First(b => b.TextContent == "Plan maken").Click());
         resources.WaitForAssertion(() => Assert.Contains(f.Executed, w => w.ChangeAction == ChangeAction.GoogleUpdateResource && w.P("capacity") == "10" && w.Previous!["capacity"] == "8"));

@@ -4,6 +4,27 @@
 
 <h1>@T["menu.nieuw"]</h1>
 
+@* U46: one page for a new user; first where the account comes *@
+@if (Places.Count > 1)
+{
+    <fieldset class="kb-systeemkeuze">
+        <legend>@T["new-user.where"]</legend>
+        @foreach (var p in Places)
+        {
+            <label class="kb-kaart @(Where == p.Key ? "kb-gekozen-kaart" : null)">
+                <input type="radio" name="waar" checked="@(Where == p.Key)" @onchange="() => Choose(p.Key)" aria-label="@p.Name" />
+                <span><SystemTags Systems="p.Systems" /> <strong>@p.Name</strong><br /><span class="kb-zacht">@p.About</span></span>
+            </label>
+        }
+    </fieldset>
+}
+
+@if (Where == InGoogle)
+{
+    <GoogleNewUserForm Start="request" />
+    return;
+}
+
 <p class="kb-zacht">
     @Html("new-user.intro")@(" ")
     @if (InCloud)
@@ -16,17 +37,9 @@
     }
 </p>
 
-@if (State.HasAd && State.HasMicrosoft365)
-{
-    <div class="kb-filters">
-        <label><input type="radio" name="waar" checked="@(!request.InCloud)" @onchange="() => SetInCloud(false)" aria-label="@T["new-user.in-ad"]" /> @T["new-user.in-ad-synchronised-to-entra"]</label>
-        <label><input type="radio" name="waar" checked="@request.InCloud" @onchange="() => SetInCloud(true)" aria-label="@T["new-user.only-in-the-cloud"]" /> @T["new-user.only-in-the-cloud-entra"]</label>
-    </div>
-}
-
 @if (InCloud && State.Hybrid.EntraFollowsGoogle)
 {
-    <div class="kb-melding">@T["new-user.entra.follows"] <a href="google-nieuw">@T["menu.google-nieuw"]</a></div>
+    <div class="kb-melding">@T["new-user.entra.follows"] <button class="kb-knop kb-klein" @onclick="() => Choose(InGoogle)">@T["new-user.in-google"]</button></div>
 }
 
 @if (!InCloud && State.Config.Populations.Count == 0)
@@ -277,6 +290,62 @@
     private NewUserRequest request = new();
     private NewUserProposal? proposal;
     private string? password;
+
+    /// <summary>nieuw?systeem=google opens the form of Google.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "systeem")] public string? SystemQuestion { get; set; }
+
+    private const string InAd = "ad", InEntra = "365", InGoogle = "google";
+    private sealed class Place { public string? Where { get; set; } }
+    private Place place => State.PageState.Of<Place>("nieuw/waar");
+
+    private sealed record PlaceChoice(string Key, string Name, string About, Moss365.Core.Storage.TenantSystems Systems);
+
+    /// <summary>Where a new account can come: Google only when it keeps its own users.</summary>
+    private IReadOnlyList<PlaceChoice> Places
+    {
+        get
+        {
+            var output = new List<PlaceChoice>();
+            if (State.HasAd)
+            {
+                output.Add(new(InAd, T["new-user.in-ad"], State.HasMicrosoft365 ? T["new-user.in-ad.about"] : T["systems.ad.name"], Moss365.Core.Storage.TenantSystems.ActiveDirectory | (State.HasMicrosoft365 ? Moss365.Core.Storage.TenantSystems.Microsoft365 : Moss365.Core.Storage.TenantSystems.None)));
+            }
+
+            if (State.HasMicrosoft365)
+            {
+                output.Add(new(InEntra, T["new-user.only-in-the-cloud"], T["new-user.in-365.about"], Moss365.Core.Storage.TenantSystems.Microsoft365));
+            }
+
+            if (State.HasGoogle && (output.Count == 0 || GoogleFollows is null))
+            {
+                output.Add(new(InGoogle, T["new-user.in-google"], T["new-user.in-google.about"], Moss365.Core.Storage.TenantSystems.GoogleWorkspace));
+            }
+
+            return output;
+        }
+    }
+
+    private string Where => place.Where is { } chosen && Places.Any(p => p.Key == chosen) ? chosen : InCloudByRequest ? InEntra : Places.FirstOrDefault()?.Key ?? InAd;
+
+    private bool InCloudByRequest => State.HasMicrosoft365 && request.InCloud;
+
+    private void Choose(string key)
+    {
+        place.Where = key;
+        if (key != InGoogle)
+        {
+            SetInCloud(key == InEntra);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (SystemQuestion is { Length: > 0 } s && Places.Any(p => p.Key == s))
+        {
+            Choose(s);
+            SystemQuestion = null;
+        }
+    }
     private bool showPassword;
     private bool followUpSaved;
 

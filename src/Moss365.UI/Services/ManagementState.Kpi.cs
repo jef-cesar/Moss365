@@ -52,7 +52,7 @@ public sealed partial class ManagementState
         var reference = AsOf?.Time.LocalDateTime ?? DateTime.Now;
         var snapshot = Database.ReadKpiSnapshot(DateOnly.FromDateTime(reference.AddDays(-(days ?? Moss365.Core.Analysis.KpiTrend.DaysFor(period)))));
         var until = DateOnly.FromDateTime(reference);
-        return BiStatistics.WithTrend
+        return BiStatistics.WithTrend.Where(k => BiStatistics.Fits(k, Systems))
             .Select(k => new KpiTrend(k, snapshot.TryGetValue(k.Key, out var points) ? points.Where(p => p.Date <= until).ToList() : Array.Empty<(DateOnly, int)>()).Per(period))
             .ToList();
     }
@@ -106,4 +106,7 @@ public sealed partial class ManagementState
 public sealed class KpiChoice
 {
     public string? Kpi { get; set; }
+
+    /// <summary>The filter on where something exists (U46).</summary>
+    public string Where { get; set; } = string.Empty;
 }

@@ -4,7 +4,7 @@
 <h1>@T["menu.opkuis"]</h1>
 
 <p class="kb-zacht">
-    @Html("cleanup.intro", State.HasAd && State.HasMicrosoft365 ? T["cleanup.last.both"] : State.HasAd ? T["cleanup.last.ad"] : T["cleanup.last.entra"])
+    @Html("cleanup.intro", State.HasGoogle ? (State.SeveralSystems ? T["cleanup.last.all"] : T["cleanup.last.google"]) : State.HasAd && State.HasMicrosoft365 ? T["cleanup.last.both"] : State.HasAd ? T["cleanup.last.ad"] : T["cleanup.last.entra"])
 </p>
 
 @if (!State.IsLive)
@@ -15,7 +15,7 @@
 <div class="kb-filters">
     <span class="kb-segment" role="group" aria-label="@T["nested-groups.kind"]">
         <button class="kb-knop @(choice.Kind == CleanupKind.Staff ? "kb-primair" : null)" @onclick="() => Set(CleanupKind.Staff, choice.Days)">@T["cleanup.employees"]</button>
-        <button class="kb-knop @(choice.Kind == CleanupKind.Guests ? "kb-primair" : null)" @onclick="() => Set(CleanupKind.Guests, choice.Days)">@T["collaboration.guests"]</button>
+        @if (State.HasMicrosoft365) { <button class="kb-knop @(choice.Kind == CleanupKind.Guests ? "kb-primair" : null)" @onclick="() => Set(CleanupKind.Guests, choice.Days)">@T["collaboration.guests"]</button> }
     </span>
     <label>
         @T["cleanup.not-signed-in-for"]
@@ -76,13 +76,13 @@
     {
         new() { Key = "naam", Title = T["variables-editor.name"], Cell = k => @<text><ObjectLink Object="State.Data.Index.Ref(k.Person)" /> @if (k.Privileged) { <span class="kb-label kb-rood">@T["group-detail.privileged"]</span> }</text>, SortBy = k => k.Person.Name },
         new() { Key = "upn", Title = "UPN", Cell = k => @<text>@k.Person.Upn</text>, SortBy = k => k.Person.Upn },
-        new() { Key = "bron", Title = T["organisation-history.source"], Cell = k => @<text>@k.Person.Source</text>, SortBy = k => k.Person.Source },
+        new() { Key = "bron", Title = T["systems.where"], Cell = k => @<text><SystemTags Systems="k.Person.Systems" Off="k.Person.SystemsOff" /></text>, SortBy = k => Platforms.Tags(k.Person.Systems) },
         new() { Key = "dienst", Title = T["service-health-card.service"], Cell = k => @<text>@k.Person.Department</text>, SortBy = k => k.Person.Department },
         new() { Key = "aanmelding", Title = T["statistics.last-sign-in"], Cell = k => @<text>@(k.LastSignIn?.ToString("dd/MM/yyyy") ?? T["word.never"])</text>, SortBy = k => k.LastSignIn ?? DateTime.MinValue, Text = k => k.LastSignIn?.ToString("yyyy-MM-dd") ?? "nooit" },
         new() { Key = "aangemaakt", Title = T["cleanup.created"], Cell = k => @<text>@k.Created?.ToString("dd/MM/yyyy")</text>, SortBy = k => k.Created, Text = k => k.Created?.ToString("yyyy-MM-dd") },
         new() { Key = "ou", Title = "OU", Hidden = true, Cell = k => @<text>@k.Person.Ad?.OuPath</text>, SortBy = k => k.Person.Ad?.OuPath },
         new() { Key = "omschrijving", Title = T["edit-user.description"], Hidden = true, Cell = k => @<text>@k.Person.Ad?.Description</text>, SortBy = k => k.Person.Ad?.Description },
-    };
+    }.Where(c => c.Key != "bron" || State.SeveralSystems).ToList();
 
     protected override void OnParametersSet()
     {
@@ -120,7 +120,7 @@
 
     private void MakePlan()
     {
-        var u = CleanupPlans.Plan(State.Data, choice.Kind, candidates.Where(k => choice.Selected.Contains(k.Person.Key)).Select(k => k.Person), DateOnly.FromDateTime(DateTime.Today));
+        var u = CleanupPlans.Plan(State.Data, choice.Kind, candidates.Where(k => choice.Selected.Contains(k.Person.Key)).Select(k => k.Person), DateOnly.FromDateTime(DateTime.Today), State.HasGoogle ? State.GoogleUserSource : null);
         errors = u.Errors;
         plan = u.Plan.Count > 0 ? u.Plan : null;
         checkedValue = candidates.ToList();

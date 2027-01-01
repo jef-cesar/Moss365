@@ -142,7 +142,7 @@ else
         {
             new() { Key = "naam", Title = T["variables-editor.name"], Cell = x => @<ObjectLink Object="State.Data.Index.Ref(x.Person)" />, SortBy = x => x.Person.Name },
             new() { Key = "upn", Title = "UPN", Cell = x => @<text>@x.Person.Upn</text>, SortBy = x => x.Person.Upn },
-            new() { Key = "bron", Title = T["organisation-history.source"], Cell = x => @<text>@x.Person.Source</text>, SortBy = x => x.Person.Source },
+            new() { Key = "bron", Title = State.SeveralSystems ? T["systems.where"] : T["word.kind-of-account"], Cell = x => @<text><SystemTags Systems="x.Person.Systems" Off="x.Person.SystemsOff" />@if (x.Person.IsGuest) { <span class="kb-label">@T["guest-renewal.guest"]</span> }</text>, SortBy = x => Person.SourceName(x.Person.Source) },
             new() { Key = "geldt", Title = T["what-if-table.applies"], Cell = x => @<CaLabel Applies="x.Answer.Applies" />, SortBy = x => (int)x.Answer.Applies, Text = x => x.Answer.Applies == CaApplies.Yes ? "ja" : "misschien" },
             new() { Key = "reden", Title = T["nested-groups.why"], Cell = x => @<text>@x.Answer.Reason</text>, SortBy = x => x.Answer.Reason },
             new() { Key = "staat", Title = T["security.account"], Cell = x => @<text>@(x.Person.Enabled ? T["word.enabled"] : T["word.disabled"])</text>, SortBy = x => x.Person.Enabled, Text = x => x.Person.Enabled ? "ingeschakeld" : "uitgeschakeld" },

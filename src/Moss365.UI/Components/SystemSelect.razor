@@ -1,0 +1,19 @@
+@using Moss365.Core.Changes
+@* U46: the filter on where something exists, next to the search field of a list; only with more than one system. *@
+@inject ManagementState State
+
+@if (State.SeveralSystems)
+{
+    <select class="kb-invoer kb-systeemfilter" value="@Value" @onchange="e => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" aria-label="@T["systems.filter.label"]">
+        @foreach (var (value, text) in SystemFilter.Options(State.Systems)) { <option value="@value">@text</option> }
+        @ChildContent
+    </select>
+}
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>More choices of this list, such as the guests.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

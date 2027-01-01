@@ -21,7 +21,7 @@ public sealed partial class PlanScreenTests
 
         var file = Assert.Single(Directory.GetFiles(ExportFolder, "Gebruikers-*.csv"));
         var rules = File.ReadAllLines(file);
-        Assert.Equal("\"Naam\";\"UPN\";\"Bron\";\"OU\";\"Dienst\";\"Afdeling\";\"Status\"", rules[0].TrimStart('﻿'));
+        Assert.Equal("\"Naam\";\"UPN\";\"Waar\";\"OU\";\"Dienst\";\"Afdeling\";\"Status\"", rules[0].TrimStart('﻿'));
         Assert.Equal(7, rules.Length); // header + the 6 active users
         Assert.Contains("Tonen in Verkenner", cut.Markup);
     }

@@ -96,7 +96,7 @@
                     <tr>
                         <td><a href="gebruiker/@Uri.EscapeDataString(p.Key)">@p.Name</a></td>
                         <td><MailSystemText System="@where.System" /></td>
-                        <td class="kb-zacht">@(where.Reason == MailLocationReason.ByHand ? T["mail.people.by-hand"] : T.Format("mail.people.by-domain", MailLocations.DomainOf(MailLocations.AddressOf(p)) ?? string.Empty))</td>
+                        <td class="kb-zacht">@(where.Reason == MailLocationReason.ByHand ? T["mail.people.by-hand"] : where.Reason == MailLocationReason.Account ? T["mail.people.by-account"] : T.Format("mail.people.by-domain", MailLocations.DomainOf(MailLocations.AddressOf(p)) ?? string.Empty))</td>
                         <td>@if (CanChange && where.Reason == MailLocationReason.ByHand) { <button class="kb-knop" @onclick="() => State.SetMailOf(p, null)">@T["mail.people.back"]</button> }</td>
                     </tr>
                 }

@@ -1,7 +1,7 @@
 # Moss365
 
-**Moss365** is a management app for **Active Directory, Entra ID and Exchange Online** (Microsoft 365), for IT teams
-that manage one or more organisations (tenants). Users, groups, shared mailboxes, rooms, guests, licences, security and
+**Moss365** is a management app for **Active Directory, Entra ID and Exchange Online** (Microsoft 365) and **Google
+Workspace**, for IT teams that manage one or more organisations (tenants). Users, groups, shared mailboxes, rooms, guests, licences, security and
 Conditional Access on one screen, with the history of the organisation over time.
 
 [![Latest release](https://img.shields.io/github/v/release/jef-cesar/Moss365?label=latest%20release)](https://github.com/jef-cesar/Moss365/releases/latest)
@@ -41,6 +41,8 @@ installs per user, no administrator rights, and updates itself.
 - **The app can do no more than your own account**: delegated permissions, no secrets on disk or in a log.
 - **Roles** in the app (Reader, Helpdesk, Administrator, Auditor, AppAdmin), enforced down to the engine.
 - **Multiple tenants**, strictly separated, each with its own database.
+- **AD, Microsoft 365 and Google Workspace side by side**: a tenant has one of them or several, and a coloured tag shows
+  where somebody exists ([guide for Google](docs/google.md)).
 - **Snapshots**: what the organisation looked like on any date, and the trend of every indicator.
 - **A copy outside Microsoft 365**: a mailbox as an Outlook data file (PST), where you want it
   ([guide](docs/mailbox-export.md)).
@@ -60,4 +62,5 @@ Moss365 is open source under the [European Union Public Licence v. 1.2](LICENSE)
 accepted under a contributor licence agreement, so paid support, installation on the organisation's own infrastructure
 or a commercial licence can be offered next to the open version later. The app itself stays free.
 
-Moss365 is not affiliated with Microsoft. Microsoft 365, Entra ID and Exchange Online are trademarks of Microsoft.
+Moss365 is not affiliated with Microsoft or Google. Microsoft 365, Entra ID and Exchange Online are trademarks of
+Microsoft; Google Workspace is a trademark of Google.

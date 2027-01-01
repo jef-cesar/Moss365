@@ -1,0 +1,17 @@
+@using Moss365.Core.Changes
+@using Moss365.Core.Storage
+@* U46: the coloured tags of the systems a person, a group, a room or a value is in. Only for a tenant with more than one
+   system, and only the systems where it exists. An account that is off has an open tag; its tooltip says so too. *@
+@inject ManagementState State
+
+@if (State.SeveralSystems && Systems != TenantSystems.None)
+{
+    <span class="kb-systeemtags">@foreach (var s in TenantSystemsInfo.Each.Where(s => Systems.HasFlag(s))) {<span class="kb-platform @(Off.HasFlag(s) ? "kb-platform-uit" : null)" style="--kb-platform-kleur: @Platforms.Colour(s)" title="@(Off.HasFlag(s) ? T.Format("systems.tag.off", Platforms.Name(s)) : Platforms.Name(s))">@Platforms.Tag(s)</span>}</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public TenantSystems Systems { get; set; }
+
+    /// <summary>The systems where the account is off.</summary>
+    [Parameter] public TenantSystems Off { get; set; }
+}

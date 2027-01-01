@@ -2,24 +2,42 @@
 @inherits RefreshingPage
 @inject NavigationManager Nav
 
-<h1>@T["nav.part.Rooms"] <PlatformLabel Platform="Platform.ExchangeOnline" /></h1>
+<h1>@T["nav.part.Rooms"]@if (!State.SeveralSystems) { <PlatformLabel Platform="@(State.HasGoogle ? Platform.GoogleWorkspace : Platform.ExchangeOnline)" /> }</h1>
 
+@if (State.HasMicrosoft365)
+{
 <p class="kb-zacht">
     @Html("rooms.intro", State.Data.Rooms.Count, State.Data.Sources.FirstOrDefault(b => b.File.Contains("rooms", StringComparison.OrdinalIgnoreCase))?.Folder is { } m ? System.IO.Path.GetFileName(m) : T["rooms.nosource"])
 </p>
+}
+@if (State.HasGoogle)
+{
+<p class="kb-zacht">@T.Format("google.resources.intro", State.Data.GoogleResources.Count)</p>
+}
 
-@if (State.Data.Rooms.Count == 0)
+@if (State.HasMicrosoft365 && State.Data.Rooms.Count == 0)
 {
     <div class="kb-melding">@Html("rooms.none")</div>
 }
-else
+@if (State.HasGoogle && State.Data.GoogleResources.Count == 0)
+{
+    <div class="kb-melding">@T["google.resources.none"]</div>
+}
+@if (State.Data.Rooms.Count > 0 || State.Data.GoogleResources.Count > 0)
 {
     <KpiFilter Kpi="ActiveKpi" Count="Items.Count" Cleared="() => k.Kpi = null" />
 
-    <KbTable Id="rooms" Items="Items" Columns="columns" DefaultSorting="naam" Selectable KeyOf="r => r.Smtp"
+    @if (ActiveKpi is null && State.SeveralSystems && State.HasGoogle && State.HasMicrosoft365)
+    {
+        <div class="kb-filters"><SystemSelect @bind-Value="k.Where" /></div>
+    }
+
+    @* Only the rooms of Exchange are changed together: a resource of Google has its own page *@
+    <KbTable Id="rooms" Items="Items" Columns="columns" DefaultSorting="naam" Selectable="State.Data.Rooms.Count > 0" KeyOf="r => r.Key"
+             CanChoose="r => r.Room is not null" WhyNot="@(_ => T["rooms.google-own-page"])"
              SelectionChanged="_ => plan = null" RowClass="@(r => Deviations(r).Count > 0 ? "kb-verschil" : null)" />
 
-    @if (State.Can(Permission.Manage))
+    @if (State.Can(Permission.Manage) && State.Data.Rooms.Count > 0)
     {
     <section class="kb-kaart">
         <h2>@T.Format("rooms.change-0-selected", selected.Count)</h2>
@@ -65,27 +83,38 @@ else
     }
 
     private Kpi? ActiveKpi => Kpis.Find(k.Kpi) is { Items: KpiList.Rooms } x ? x : null;
-    private IReadOnlyList<Room> Items => ActiveKpi is { } x ? Kpis.Rooms(x, State.KpiSource) : State.Data.Rooms;
+    private IReadOnlyList<RoomRow> Items => ActiveKpi is { } x ? Kpis.Rooms(x, State.KpiSource).Select(r => new RoomRow(r, null)).ToList()
+        : RoomRow.All(State.Data).Where(r => SystemFilter.Fits(k.Where, r.Systems)).ToList();
     private const string Form = "rooms/wijzigen";
-    private IReadOnlyList<Column<Room>> columns = Array.Empty<Column<Room>>();
+    private IReadOnlyList<Column<RoomRow>> columns = Array.Empty<Column<RoomRow>>();
 
-    protected override void OnInitialized() => columns = new List<Column<Room>>
+    protected override void OnInitialized() => columns = new List<Column<RoomRow>>
     {
-        new() { Key = "naam", Title = T["rooms.room"], Cell = r => @<text><ObjectLink Id="@r.Smtp" /><div class="kb-zacht">@r.Smtp</div></text>, SortBy = r => r.DisplayName, Text = r => $"{r.DisplayName} ({r.Smtp})" },
+        new() { Key = "naam", Title = T["rooms.room"], Cell = r => @<text>@if (r.Room is { } own) { <ObjectLink Id="@own.Smtp" /> } else { <a class="kb-obj kb-obj-room" href="@r.Route">@r.Name</a> }<div class="kb-zacht">@r.Address</div></text>, SortBy = r => r.Name, Text = r => $"{r.Name} ({r.Address})" },
+        new() { Key = "waar", Title = T["systems.where"], Cell = r => @<SystemTags Systems="r.Systems" />, SortBy = r => Platforms.Tags(r.Systems) },
+        new() { Key = "soort", Title = T["google.resources.kind"], Hidden = State.HasMicrosoft365, Cell = r => @<text>@r.Google?.Category</text>, SortBy = r => r.Google?.Category },
         new() { Key = "gebouw", Title = T["room-form.building"], Cell = r => @<text>@r.Building</text>, SortBy = r => r.Building },
         new() { Key = "verdieping", Title = T["rooms.floor"], Cell = r => @<text>@r.Floor</text>, SortBy = r => r.Floor },
         new() { Key = "capaciteit", Title = T["rooms.cap"], Number = true, Cell = r => @<text>@r.Capacity</text>, SortBy = r => r.Capacity },
-        new() { Key = "verwerking", Title = T["room-form.processing"], Cell = r => @<text>@r.AutomateProcessing</text>, SortBy = r => r.AutomateProcessing },
-        new() { Key = "venster", Title = T["rooms.window"], Number = true, Cell = r => @<text>@r.BookingWindowInDays</text>, SortBy = r => r.BookingWindowInDays },
-        new() { Key = "recht", Title = T["rooms.default-permission"], Cell = r => @<text>@r.DefaultCalendarPermission</text>, SortBy = r => r.DefaultCalendarPermission },
+        new() { Key = "verwerking", Title = T["room-form.processing"], Cell = r => @<text>@r.Room?.AutomateProcessing</text>, SortBy = r => r.Room?.AutomateProcessing },
+        new() { Key = "venster", Title = T["rooms.window"], Number = true, Cell = r => @<text>@r.Room?.BookingWindowInDays</text>, SortBy = r => r.Room?.BookingWindowInDays },
+        new() { Key = "recht", Title = T["rooms.default-permission"], Cell = r => @<text>@r.Room?.DefaultCalendarPermission</text>, SortBy = r => r.Room?.DefaultCalendarPermission },
         new() { Key = "afwijkingen", Title = T["rooms.deviations"], Cell = r => @<span class="kb-zacht">@string.Join("; ", Deviations(r))</span>, SortBy = r => Deviations(r).Count, Text = r => string.Join("; ", Deviations(r)) },
-        new() { Key = "duur", Title = T["rooms.max-duration"], Hidden = true, Number = true, Cell = r => @<text>@r.MaximumDurationInMinutes</text>, SortBy = r => r.MaximumDurationInMinutes },
-        new() { Key = "gedelegeerden", Title = T["rooms.delegates"], Hidden = true, Cell = r => @<text>@r.ResourceDelegates.Replace("|", ", ")</text>, SortBy = r => r.ResourceDelegates, Text = r => r.ResourceDelegates.Replace("|", ", ") },
-        new() { Key = "verborgen", Title = T["mailboxes.hidden"], Hidden = true, Cell = r => @<text>@(r.Hidden ? T["yesno.yes"] : "")</text>, SortBy = r => r.Hidden ? "ja" : "" },
-        new() { Key = "entraid", Title = T["object-status.entra-id"], Hidden = true, Cell = r => @<code>@(State.Data.Index.AccountOf(r.Smtp, r.Alias)?.Entra?.Id)</code>, SortBy = r => State.Data.Index.AccountOf(r.Smtp, r.Alias)?.Entra?.Id },
-    };
+        new() { Key = "duur", Title = T["rooms.max-duration"], Hidden = true, Number = true, Cell = r => @<text>@r.Room?.MaximumDurationInMinutes</text>, SortBy = r => r.Room?.MaximumDurationInMinutes },
+        new() { Key = "gedelegeerden", Title = T["rooms.delegates"], Hidden = true, Cell = r => @<text>@r.Room?.ResourceDelegates.Replace("|", ", ")</text>, SortBy = r => r.Room?.ResourceDelegates, Text = r => r.Room?.ResourceDelegates.Replace("|", ", ") },
+        new() { Key = "verborgen", Title = T["mailboxes.hidden"], Hidden = true, Cell = r => @<text>@(r.Room?.Hidden == true ? T["yesno.yes"] : "")</text>, SortBy = r => r.Room?.Hidden == true ? "ja" : "" },
+        new() { Key = "entraid", Title = T["object-status.entra-id"], Hidden = true, Cell = r => @<code>@EntraId(r)</code>, SortBy = r => EntraId(r) },
+    }.Where(c => c.Key switch
+    {
+        "waar" => State.HasGoogle && State.HasMicrosoft365,
+        "soort" => State.HasGoogle,
+        "verwerking" or "venster" or "recht" or "afwijkingen" or "duur" or "gedelegeerden" or "verborgen" or "entraid" => State.HasMicrosoft365,
+        _ => true,
+    }).ToList();
 
-    private IReadOnlyList<string> Deviations(Room r) => PlanBuilder.RoomDeviations(r, State.Config.Rooms.Default);
+    private string? EntraId(RoomRow r) => r.Room is { } own ? State.Data.Index.AccountOf(own.Smtp, own.Alias)?.Entra?.Id : null;
+
+    private IReadOnlyList<string> Deviations(RoomRow r) => r.Room is { } own ? PlanBuilder.RoomDeviations(own, State.Config.Rooms.Default) : Array.Empty<string>();
     private RoomDesired? _desired;
     private RoomDesired desired => _desired ??= State.PageState.Form<RoomDesired>(Form, "rooms", "Rooms", filled: IsFilled);
 

@@ -245,7 +245,7 @@ public sealed partial class PlanScreenTests
     {
         var cut = RenderComponent<Users>();
         cut.Find("input.kb-breed").Input("jan");
-        cut.Find("select.kb-invoer").Change("AD + Entra");
+        cut.Find("select.kb-invoer").Change(Moss365.Core.Changes.SystemFilter.Several);
         var found = cut.FindAll("tbody tr").Count;
         Assert.True(found > 0);
 
@@ -253,7 +253,7 @@ public sealed partial class PlanScreenTests
         RenderComponent<UserDetail>(p => p.Add(x => x.Key, "ad:bo.janssens"));
         var back = RenderComponent<Users>();
         Assert.Equal("jan", back.Find("input.kb-breed").GetAttribute("value"));
-        Assert.Equal("AD + Entra", back.Find("select.kb-invoer").GetAttribute("value"));
+        Assert.Equal(Moss365.Core.Changes.SystemFilter.Several, back.Find("select.kb-invoer").GetAttribute("value"));
         Assert.Equal(found, back.FindAll("tbody tr").Count);
     }
 

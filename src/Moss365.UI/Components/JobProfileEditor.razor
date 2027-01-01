@@ -22,7 +22,7 @@
                     <tr class="@(p.Id == editing ? "kb-actief" : null)">
                         <td><strong>@p.Name</strong> <span class="kb-zacht">@p.Description</span></td>
                         <td class="kb-getal">@p.Version</td>
-                        <td class="kb-getal">@p.Groups.Count</td>
+                        <td class="kb-getal">@(p.Groups.Count + (State.HasGoogle ? p.GoogleGroups.Count : 0))</td>
                         <td class="kb-getal">@p.Mailboxes.Count</td>
                         <td>@string.Join(", ", p.Licences)</td>
                         <td>@p.JobTitle</td>
@@ -44,6 +44,7 @@
         <button class="kb-knop" disabled="@(!CanAdd)" @onclick="AddEmpty">@T["job-profile-editor.empty-profile"]</button>
     </div>
     <PersonPicker Label="@T["code.job-profile-editor.or-take-over-from-a"]" Selected="example" SelectedChanged="p => example = p" />
+    @if (example is not null) { <GoogleGroupsRead Persons="new[] { example }" /> }
     <div class="kb-rij">
         <button class="kb-knop" disabled="@(!CanAdd || example is null)" @onclick="AddFromPerson">@T.Format("job-profile-editor.make-profile-from-0", example?.Name ?? T["word.thisuser"])</button>
     </div>
@@ -208,7 +209,7 @@
     {
         if (example is not null)
         {
-            await Add(JobProfilePlans.FromPerson(State.Data, State.Config, example, newName));
+            await Add(JobProfilePlans.FromPerson(State.Data, State.Config, example, newName, State.GoogleGroupsKnown(example)));
         }
     }
 

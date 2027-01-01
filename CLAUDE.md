@@ -10,7 +10,7 @@ feature needs a server or a service of the makers.
 Plan: [docs/roadmap-1.0.md](docs/roadmap-1.0.md). Current state: R1 to R14 are done (0.37.0); R16 to R20 have their first
 version in 0.39.0 and are complete in 0.40.0 (only the test in a test tenant remains, issue 19); G0, the platform basis,
 has its first version for 0.41.0 (issue 46), and so have R21 (issue 44: every item; the logon name in AD stays a limitation,
-issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0, Microsoft 365 without an app registration (U42) with 0.44.0, G3 (issue 49: onboarding and offboarding over all platforms) with 0.45.0, G4 (issue 50: Google in security, devices, licences and reviews) with 0.47.0 and G5 (issue 51: hybrid environments and following a migration) with 0.48.0 (there is no 0.46.0), and R22 (issue 45: the Exchange mailbox as PST, U45) with 0.49.0; R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
+issue 57), G1 (issue 47: reading Google Workspace, every item in 0.42.0) and G2 (issue 48: writing in Google, every item in 0.42.0); the wizard for Google (U41) came with 0.43.0, Microsoft 365 without an app registration (U42) with 0.44.0, G3 (issue 49: onboarding and offboarding over all platforms) with 0.45.0, G4 (issue 50: Google in security, devices, licences and reviews) with 0.47.0 and G5 (issue 51: hybrid environments and following a migration) with 0.48.0 (there is no 0.46.0), R22 (issue 45: the Exchange mailbox as PST, U45) with 0.49.0, and Google on every screen with tags for where somebody exists (U46) with 0.50.0; R15: every screen, Core and the connections take their text from the dictionaries since 0.38.5 (translations still to be reviewed by native speakers): code in English, one database
 per tenant, several tenants, snapshots, the set-up wizard, maintenance, encryption, updates and the script library. The code targets .NET 10 (U22, in the CHANGELOG under 0.39.0: .NET 8 has no support since 10 November 2026; `bunit` stays 1.40 until a separate move to bUnit 2). Next, before 1.0 (decided 26 November 2026, U15): R16 security advice (explanation, solving as a plan, guided for high risk, exceptions, hardening score, compromised account), R17 devices and Intune (a destructive action: one device per plan, never a personal device; a device record is deleted only after 90 days disabled), R18 own data (sign-in and audit logs kept locally, reading without a window), R19 the overview (All tenants: only scores and counts, never stored together), R20 access reviews; then (27 November 2026, U27 and U28) G0 the platform basis (Google Workspace as a third system per tenant,
 platform labels, where the mail lives, linking persons, the source of truth), R21 edit every object (every field, one
 intuitive way of editing, plans with undo), R22 the mailbox as PST at offboarding, and G1 to G5 Google Workspace
@@ -120,14 +120,22 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   is never deleted); plans in `Core/Google/GooglePlans.cs` (users; `GooglePlans.Source`/`Followed`: what Entra
   provisioning or Directory Sync carries is refused and changed at the source), `GoogleGroupPlans.cs` (groups, members
   with their role through `GoogleSetGroupMemberRole`, settings, resources, licences) and `GmailPlans.cs`; screens
-  `GoogleUserEditor` and `GmailCard` on the person page, pages `google-nieuw`, `google-groepen`, `google-groep/<id>`,
-  `google-bronnen`. Members (`ReadMembersAsync`) and Gmail settings (`ReadGmailAsync`, in the access log) are read on
+  `GoogleUserEditor` and `GmailCard` on the person page, `GoogleNewUserForm` on `nieuw`, pages `google-groep/<id>` and
+  `google-bron/<id>` (the lists are `groepen` and `rooms`, U46). Members (`ReadMembersAsync`) and Gmail settings (`ReadGmailAsync`, in the access log) are read on
   demand, never in a snapshot. The part `gmail-settings` (U34) works through a service account: its JSON key in
   document `gmail-serviceaccount` (`ConnectionSettings.GmailKeyStore`, DPAPI in `ConnectionFactory`, never shown or
   logged; `GmailKey.Parse` only accepts Google's token address), tokens per user from a JWT with RS256
   (`Connections/Google/GmailTokens.cs`, only `GoogleParts.GmailScopes`); `Register-GoogleApp.ps1 -Gmail`. The roles:
   password and signing out Helpdesk, members GroupMembers (an owner or manager Manage), a Google administrator as
   target needs Privileged.
+- Where somebody exists, and one list per subject (U46): `SystemTags` (a tag AD/365/Google only for the systems somebody is
+  in, and nothing at all when `State.SeveralSystems` is false; next to `PlatformLabel`, which names the platform of a step)
+  from `Person.Systems`/`SystemsOff`; `SystemSelect` with `Changes/SystemFilter.cs`. `Inventory/ListRows.cs`: `GroupRow`
+  (AD, cloud and Google groups in one list; the id of a Google group has the prefix `google:`), `RoomRow`, `PersonGroup`;
+  `Inventory/PersonFields.cs`: a value once with its systems, every value when they differ. Google groups of a person are
+  read on demand with `GoogleGroupsRead` and kept in memory for a quarter of an hour (`State.GoogleGroupsKnown`); mirror
+  (`MirrorGoogle`), job profiles (`GoogleProfile`, `ProfileStatus.NotRead`) and the person page use them; a copy is always an
+  ordinary member. A screen must also make sense in a tenant with only Google: `State.LiveParts`, `BiStatistics.Fits`.
 - Onboarding and offboarding over all platforms (G3): `Changes/OffboardingPlans.cs` (`Build` with an `OffboardingContext`
   read by `ManagementState.Leaving.cs`: where the mail lives, the source of Google, its groups and Gmail settings; returns
   the plan, notes, and `Later` steps that `ScheduleRest` puts under Gepland) and `OnboardingPlans.WithGoogle`. A suspended

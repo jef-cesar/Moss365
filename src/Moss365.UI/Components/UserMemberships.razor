@@ -6,7 +6,7 @@
 
 <section class="kb-kaart" id="lidmaatschappen">
     <h2>@T["user-memberships.edit-groups-and-mailboxes"]</h2>
-    @if (Groups.Count > 0)
+    @if (Groups.Count > 0 || OwnGoogle.Count > 0)
     {
         <h3>@T["menu.groepen"]</h3>
         <ul class="kb-lijst-plat">
@@ -14,9 +14,18 @@
             {
                 <li>
                     <label>
-                        <input type="checkbox" checked="@removeGroups.Contains(g.Key)" disabled="@(g.Dynamic)" aria-label="@($"{g.Name} weghalen")" @onchange="e => Toggle(removeGroups, g.Key, e.Value is true)" />
-                        @g.Name <span class="kb-zacht">@g.Layers</span>
+                        <input type="checkbox" checked="@removeGroups.Contains(g.Key)" disabled="@(g.Dynamic)" aria-label="@T.Format("user-memberships.remove-0", g.Name)" @onchange="e => Toggle(removeGroups, g.Key, e.Value is true)" />
+                        @g.Name @if (State.SeveralSystems) { <SystemTags Systems="GroupRow.SystemsOf(g)" /> } else { <span class="kb-zacht">@g.Layers</span> }
                         @if (g.Dynamic) { <span class="kb-label">@T["user-memberships.automatic-not-by-hand"]</span> }
+                    </label>
+                </li>
+            }
+            @foreach (var m in OwnGoogle)
+            {
+                <li>
+                    <label>
+                        <input type="checkbox" checked="@removeGoogle.Contains(m.Group.Id)" aria-label="@T.Format("user-memberships.remove-0", m.Group.Email)" @onchange="e => Toggle(removeGoogle, m.Group.Id, e.Value is true)" />
+                        @(m.Group.Name.Length > 0 ? m.Group.Name : m.Group.Email) <SystemTags Systems="Moss365.Core.Storage.TenantSystems.GoogleWorkspace" />
                     </label>
                 </li>
             }
@@ -29,16 +38,18 @@
             <input class="kb-invoer kb-breed" list="kb-groepen-@Person.Key.GetHashCode()" @bind="groupToAdd" placeholder="@T["user-memberships.name-of-the-group"]" aria-label="@T["user-memberships.add-group"]" />
         </label>
         <datalist id="kb-groepen-@Person.Key.GetHashCode()">
-            @foreach (var g in Candidates) { <option value="@g.Name">@g.Layers</option> }
+            @foreach (var g in Candidates) { <option value="@g.Name">@(State.SeveralSystems ? Platforms.Tags(GroupRow.SystemsOf(g)) : g.Layers)</option> }
+            @foreach (var g in GoogleCandidates) { <option value="@g.Email">@(g.Name.Length > 0 ? g.Name : g.Email) &middot; @Platforms.Tag(Moss365.Core.Storage.TenantSystems.GoogleWorkspace)</option> }
         </datalist>
         <button class="kb-knop kb-klein" disabled="@(groupToAdd.Trim().Length == 0)" @onclick="AddGroup">@T["user-memberships.add"]</button>
     </div>
-    @if (addGroups.Count > 0)
+    @if (addGroups.Count + addGoogle.Count > 0)
     {
-        <p>@T["user-memberships.added"] @foreach (var g in addGroups) { <span class="kb-label">@g.Name <button class="kb-knop kb-klein" aria-label="@T.Format("user-memberships.do-not-add", g.Name)" @onclick="() => addGroups.Remove(g)">&times;</button></span> }</p>
+        <p>@T["user-memberships.added"] @foreach (var g in addGroups) { <span class="kb-label">@g.Name <button class="kb-knop kb-klein" aria-label="@T.Format("user-memberships.do-not-add", g.Name)" @onclick="() => addGroups.Remove(g)">&times;</button></span> }
+        @foreach (var g in addGoogle) { <span class="kb-label">@g.Email <button class="kb-knop kb-klein" aria-label="@T.Format("user-memberships.do-not-add", g.Email)" @onclick="() => addGoogle.Remove(g)">&times;</button></span> }</p>
     }
 
-    @if (State.HasMicrosoft365)
+    @if (State.HasMicrosoft365 && (Person.Ad is not null || Person.Entra is not null))
     {
         <h3>@T["menu.postvakken"]</h3>
         @if (MailboxAccess.Count == 0) { <p class="kb-zacht">@T["user-memberships.no-access-to-shared-mailboxes"]</p> }
@@ -47,7 +58,7 @@
             {
                 <li>
                     <label>
-                        <input type="checkbox" checked="@removeMailboxes.Contains(m.Smtp)" aria-label="@($"Toegang tot {m.DisplayName} weghalen")" @onchange="e => Toggle(removeMailboxes, m.Smtp, e.Value is true)" />
+                        <input type="checkbox" checked="@removeMailboxes.Contains(m.Smtp)" aria-label="@T.Format("user-memberships.remove-access-0", m.DisplayName)" @onchange="e => Toggle(removeMailboxes, m.Smtp, e.Value is true)" />
                         @m.DisplayName <span class="kb-zacht">@m.Smtp</span>
                     </label>
                 </li>
@@ -85,6 +96,18 @@
 @code {
     [Parameter, EditorRequired] public Person Person { get; set; } = default!;
 
+    /// <summary>The groups in Google, when the page has read them (U46).</summary>
+    [Parameter] public IReadOnlyList<Moss365.Core.Google.GoogleMembership>? GoogleGroups { get; set; }
+
+    private readonly HashSet<string> removeGoogle = new(StringComparer.Ordinal);
+    private readonly List<GoogleGroup> addGoogle = new();
+
+    /// <summary>The Google groups that can change here: not when they follow from Entra or AD.</summary>
+    private IReadOnlyList<Moss365.Core.Google.GoogleMembership> OwnGoogle => State.GoogleGroupsFollow is null && GoogleGroups is not null ? GoogleGroups : Array.Empty<Moss365.Core.Google.GoogleMembership>();
+
+    private IEnumerable<GoogleGroup> GoogleCandidates => Person.Google is null || State.GoogleGroupsFollow is not null ? Array.Empty<GoogleGroup>()
+        : State.Data.GoogleGroups.Where(g => OwnGoogle.All(m => m.Group.Id != g.Id) && addGoogle.All(x => x.Id != g.Id)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(500);
+
     private readonly HashSet<string> removeGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> removeMailboxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Group> addGroups = new();
@@ -106,9 +129,9 @@
     /// <summary>Groups in the layers this tenant has; a guest (0.31) only exists in Entra, so only cloud groups.</summary>
     private bool Fits(Group g) => Person.IsGuest
         ? State.HasMicrosoft365 && g.Ad is null && (g.Cloud is not null || g.Exo is not null)
-        : (State.HasAd && g.Ad is not null) || (State.HasMicrosoft365 && (g.Cloud is not null || g.Exo is not null));
+        : (State.HasAd && Person.Ad is not null && g.Ad is not null) || (State.HasMicrosoft365 && Person.Entra is not null && (g.Cloud is not null || g.Exo is not null));
 
-    private bool Nothing => removeGroups.Count + removeMailboxes.Count + addGroups.Count + addMailboxes.Count == 0;
+    private bool Nothing => removeGroups.Count + removeMailboxes.Count + addGroups.Count + addMailboxes.Count + removeGoogle.Count + addGoogle.Count == 0;
 
     private static void Toggle(HashSet<string> set, string key, bool on)
     {
@@ -119,6 +142,14 @@
     {
         var name = groupToAdd.Trim();
         var found = State.Data.Index.Groups.Where(Fits).FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        if (found is null && GoogleCandidates.FirstOrDefault(g => string.Equals(g.Email, name, StringComparison.OrdinalIgnoreCase) || string.Equals(g.Name, name, StringComparison.CurrentCultureIgnoreCase)) is { } google)
+        {
+            addGoogle.Add(google);
+            groupToAdd = string.Empty;
+            errors = Array.Empty<string>();
+            return;
+        }
+
         if (found is null)
         {
             errors = new[] { T.Format("code.user-memberships.no-group-found", name) };
@@ -153,6 +184,12 @@
         outcomes.AddRange(addGroups.Select(g => GroupPlans.AddMember(d, g, who)));
         outcomes.AddRange(MailboxAccess.Where(m => removeMailboxes.Contains(m.Smtp)).Select(m => MailboxPlans.RemoveAccess(d, m, Person)));
         outcomes.AddRange(addMailboxes.Select(m => MailboxPlans.GiveAccess(d, m, Person)));
+        outcomes.AddRange(OwnGoogle.Where(m => removeGoogle.Contains(m.Group.Id)).Select(m => Moss365.Core.Google.GoogleGroupPlans.RemoveMember(m.Group, m.Member, m.LastOwner ? new[] { m.Member } : null, State.GoogleGroupsFollow)));
+        if (Person.Google is { } own)
+        {
+            outcomes.AddRange(addGoogle.Select(g => Moss365.Core.Google.GoogleGroupPlans.AddMember(d, g, own.PrimaryEmail, Moss365.Core.Google.GoogleGroupPlans.Member, null, State.GoogleDomains, State.GoogleGroupsFollow)));
+        }
+
         var all = outcomes.SelectMany(o => o.Plan).ToList();
         errors = outcomes.SelectMany(o => o.Errors).ToList();
         plan = all.Count > 0 ? all : null;
@@ -161,6 +198,8 @@
 
     private void Done(IReadOnlyList<ChangeResult> results)
     {
+        removeGoogle.Clear();
+        addGoogle.Clear();
         removeGroups.Clear();
         removeMailboxes.Clear();
         addGroups.Clear();

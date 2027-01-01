@@ -96,7 +96,7 @@ public static class MigrationSteps
         ("accounts", _) => "vergelijk",
         ("mx" or "default", _) => "postlocatie",
         ("groups", MigrationDirection.ToMicrosoft365) => "groepen/nieuw",
-        ("groups", _) => "google-groepen",
+        ("groups", _) => "groepen",
         _ => null,
     };
 

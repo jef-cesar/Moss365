@@ -218,7 +218,7 @@
     <h2>@T["connections.current-data"]</h2>
     <p>@T.Format("connections.signed-in-as-0", State.User)</p>
     <ul class="kb-lijst-plat">
-        @foreach (var part in new[] { "AD", "Entra", "Rooms", "Postvakken" })
+        @foreach (var part in State.LiveParts)
         {
             <li><strong>@part</strong>: @(State.LiveOn.TryGetValue(part, out var t) ? T.Format("code.connections.loaded-live-at", t) : T["code.connections.from-the-inventory"])</li>
         }

@@ -65,6 +65,35 @@ public static class Platforms
         _ => TenantSystems.Microsoft365,
     };
 
+    /// <summary>The short name on the tag of a system (U46): where a person, a group or a value is.</summary>
+    public static string Tag(TenantSystems system) => system switch
+    {
+        TenantSystems.ActiveDirectory => "AD",
+        TenantSystems.Microsoft365 => "365",
+        TenantSystems.GoogleWorkspace => "Google",
+        _ => string.Empty,
+    };
+
+    /// <summary>The tags of several systems as text, for sorting, filtering and an export: "AD, 365, Google".</summary>
+    public static string Tags(TenantSystems systems) => string.Join(", ", TenantSystemsInfo.Each.Where(s => systems.HasFlag(s)).Select(Tag));
+
+    /// <summary>The fixed colour of a system: the one of its first platform.</summary>
+    public static string Colour(TenantSystems system) => Colour(system switch
+    {
+        TenantSystems.ActiveDirectory => Platform.ActiveDirectory,
+        TenantSystems.GoogleWorkspace => Platform.GoogleWorkspace,
+        _ => Platform.EntraId,
+    });
+
+    /// <summary>The full name of a system.</summary>
+    public static string Name(TenantSystems system) => system switch
+    {
+        TenantSystems.ActiveDirectory => "Active Directory",
+        TenantSystems.Microsoft365 => "Microsoft 365",
+        TenantSystems.GoogleWorkspace => "Google Workspace",
+        _ => string.Empty,
+    };
+
     /// <summary>The platform of a change: by the first word of its action (Ad, Graph, Exchange, Intune, Google, Gmail).</summary>
     public static Platform Of(ChangeAction action)
     {

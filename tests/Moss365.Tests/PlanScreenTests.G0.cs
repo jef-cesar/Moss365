@@ -15,10 +15,10 @@ public sealed partial class PlanScreenTests
     /// <summary>Pages about one system: the menu, the settings and Ctrl+K show them only for a tenant with it.</summary>
     private static readonly string[] AdPages = { "logonscripts", "wachtwoorden" };
 
-    private static readonly string[] GooglePages = { "google-nieuw", "google-groepen", "google-groep", "google-bronnen" };
+    private static readonly string[] GooglePages = { "google-groep", "google-bron" };
 
     private static readonly string[] Microsoft365Pages =
-        { "gasten", "postvakken", "rooms", "contacten", "beveiliging", "conditional-access", "samenwerking", "gastenverlenging" };
+        { "gasten", "postvakken", "contacten", "beveiliging", "conditional-access", "samenwerking", "gastenverlenging" };
 
     [Fact]
     public void EveryCombinationOfSystemsShowsOnlyItsPages()
@@ -33,7 +33,8 @@ public sealed partial class PlanScreenTests
             Assert.All(AdPages, p => Assert.Equal(hasAd, Fits(p)));
             Assert.All(Microsoft365Pages, p => Assert.Equal(hasMicrosoft365, Fits(p)));
             Assert.Equal(systems.Count() >= 2, Fits("vergelijk")); // G5: any two platforms
-            Assert.Equal(hasAd || hasMicrosoft365, Fits("nieuw"));
+            Assert.True(Fits("nieuw")); // U46: a new user of any system
+            Assert.Equal(hasMicrosoft365 || systems.HasGoogle(), Fits("rooms")); // U46: also the resources of Google
             Assert.Equal(systems.Count() >= 2, Fits("koppelingen"));
             Assert.Equal(systems.Count() >= 2, Fits("bron"));
             Assert.Equal(hasMicrosoft365 && systems.HasGoogle(), Fits("migratie")); // G5
@@ -47,12 +48,11 @@ public sealed partial class PlanScreenTests
             {
                 var first = page.Split('/')[0];
                 var belongsElsewhere = (AdPages.Contains(first) && !hasAd) || (Microsoft365Pages.Contains(first) && !hasMicrosoft365)
-                                       || (first == "nieuw" && !(hasAd || hasMicrosoft365))
                                        || (first is "koppelingen" or "bron" or "vergelijk" && systems.Count() < 2)
                                        || (first == "migratie" && !(hasMicrosoft365 && systems.HasGoogle()))
                                        || (first == "bewaarde-logboeken" && !(hasMicrosoft365 || systems.HasGoogle()))
                                        || (GooglePages.Contains(first) && !systems.HasGoogle())
-                                       || (first is "inrichten" or "licenties" && !(hasMicrosoft365 || systems.HasGoogle()));
+                                       || (first is "inrichten" or "licenties" or "rooms" && !(hasMicrosoft365 || systems.HasGoogle()));
                 Assert.True(Fits(page) || belongsElsewhere, $"{systems}: {page}");
             }
         }

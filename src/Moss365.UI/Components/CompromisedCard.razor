@@ -17,7 +17,7 @@
         }
         <h3>@T["compromised.check"]</h3>
         <ul>
-            <li>@(findings.MfaMethods.Count > 0 ? T.Format("compromised.mfa", string.Join(", ", findings.MfaMethods)) : T["compromised.mfa.none"])</li>
+            @if (Person.Entra is not null) { <li>@(findings.MfaMethods.Count > 0 ? T.Format("compromised.mfa", string.Join(", ", findings.MfaMethods)) : T["compromised.mfa.none"])</li> }
             @if (findings.AdminRoles.Count > 0)
             {
                 <li>@T.Format("compromised.roles", string.Join(", ", findings.AdminRoles))</li>
@@ -38,8 +38,15 @@
             {
                 <li>@T["compromised.google-admin"]</li>
             }
-            <li>@T["compromised.rules"]</li>
-            <li>@T["compromised.signins"]</li>
+            @if (Person.Google is not null)
+            {
+                <li>@T["compromised.google-check"]</li>
+            }
+            @if (Person.Entra is not null)
+            {
+                <li>@T["compromised.rules"]</li>
+                <li>@T["compromised.signins"]</li>
+            }
         </ul>
     }
 </section>

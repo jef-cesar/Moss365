@@ -646,6 +646,16 @@ a.kb-knop { text-decoration: none; display: inline-block; }
 /* G0, U30: the label of a platform, a name on a fixed colour (never the colour alone) */
 .kb-platform { display: inline-block; padding: 0 0.45em; border-radius: 0.6em; font-size: 0.78em; font-weight: 600; line-height: 1.6; color: #fff; background: var(--kb-platform-kleur, #5b5b5b); white-space: nowrap; vertical-align: middle; }
 h1 .kb-platform, h2 .kb-platform, h3 .kb-platform { margin-left: 0.4em; font-size: 0.55em; }
+/* A value of a person with the tags of its systems (U46) */
+.kb-waarde { display: flex; flex-wrap: wrap; gap: 0.15rem 0.6rem; align-items: baseline; overflow-wrap: anywhere; }
+/* Where a new account comes (U46) */
+.kb-systeemkeuze { border: 0; padding: 0; margin: 0 0 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0.8rem; }
+.kb-systeemkeuze legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
+.kb-systeemkeuze label { display: flex; gap: 0.6rem; align-items: baseline; margin: 0; cursor: pointer; }
+.kb-systeemkeuze .kb-gekozen-kaart { border-color: var(--kb-paars); background: var(--kb-achtergrond); }
+/* The tags of the systems (U46): open when the account there is off */
+.kb-systeemtags { display: inline-flex; flex-wrap: wrap; gap: 0.25em; margin-right: 0.3em; vertical-align: middle; }
+.kb-platform-uit { background: transparent; color: var(--kb-tekst); box-shadow: inset 0 0 0 1.5px var(--kb-platform-kleur, #5b5b5b); text-decoration: line-through; }
 .kb-platformen { display: inline-flex; flex-wrap: wrap; gap: 0.25em; }
 .kb-bron-keten { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; margin: 0.3em 0; }
 

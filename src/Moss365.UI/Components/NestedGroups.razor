@@ -14,7 +14,7 @@
             @foreach (var p in Paths)
             {
                 <tr>
-                    <td><ObjectLink Object="p.Group.Ref" /></td>
+                    <td><ObjectLink Object="p.Group.Ref" /> <SystemTags Systems="GroupRow.SystemsOf(p.Group)" /></td>
                     <td class="kb-zacht">@p.Group.KindText</td>
                     <td>@(p.Via.Count == 0 ? T["code.nested-groups.direct-member"] : "via " + string.Join(" → ", p.Via))</td>
                 </tr>

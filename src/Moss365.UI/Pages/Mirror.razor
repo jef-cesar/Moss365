@@ -5,7 +5,7 @@
 <h1>@T["menu.spiegel"]</h1>
 
 <p class="kb-zacht">
-    @Html("mirror.intro", State.HasAd && State.HasMicrosoft365 ? T["mirror.both"] : string.Empty)
+    @Html("mirror.intro", State.HasGoogle && State.SeveralSystems ? T["mirror.all-systems"] : State.HasAd && State.HasMicrosoft365 ? T["mirror.both"] : string.Empty)
 </p>
 
 <div class="kb-kolommen">
@@ -21,6 +21,10 @@
     }
     else
     {
+        @if (rules.Count == 0 && Persons.All(p => p.Google is null || State.GoogleGroupsKnown(p) is not null))
+        {
+            <div class="kb-melding">@T["mirror.nobody-in-a-group"]</div>
+        }
         <div class="kb-tegels">
             @foreach (var g in rules.GroupBy(r => r.StatusText))
             {
@@ -36,17 +40,28 @@
             }
         </div>
 
-        @foreach (var layer in new[] { "AD", "Cloud" }.Where(l => l == "AD" ? State.HasAd : State.HasMicrosoft365))
+        @foreach (var layer in Layers)
         {
-            <section class="kb-kaart">
-                <h2>@(layer == "AD" ? "On-prem AD" : T["code.mirror.cloud-entra-and-exchange"])</h2>
+            <section class="kb-kaart" id="@("spiegel-" + layer.ToLowerInvariant())">
+                <h2>@(layer switch { "AD" => "On-prem AD", "Google" => T["systems.google.name"], _ => T["code.mirror.cloud-entra-and-exchange"] }) <SystemTags Systems="SystemOf(layer)" /></h2>
+                @if (layer == "Google") { <GoogleGroupsRead Persons="Persons" Read="Compute" /> }
+                @if (rules.Count(r => r.Layer == layer) is var inLayer && inLayer == 0)
+                {
+                    @if (layer != "Google" || Persons.All(p => p.Google is null || State.GoogleGroupsKnown(p) is not null)) { <p class="kb-zacht">@T["mirror.no-groups-here"]</p> }
+                }
+                else if (!Visible(layer).Any())
+                {
+                    <p class="kb-zacht">@T.Format("mirror.all-already-member", inLayer)</p>
+                }
+                else
+                {
                 <table class="kb-tabel">
                     <thead><tr><th>@T["nested-groups.group"]</th><th>@T["nested-groups.kind"]</th><th>@T["service-health-card.status"]</th><th>@T["mirror.via"]</th><th>@T["mirror.note"]</th></tr></thead>
                     <tbody>
-                        @foreach (var r in rules.Where(r => r.Layer == layer && (!hideAlreadyMember || r.Status != MirrorStatus.AlreadyMember)))
+                        @foreach (var r in Visible(layer))
                         {
                             <tr class="kb-status-@r.Status.ToString().ToLowerInvariant()">
-                                <td><ObjectLink Id="@r.GroupId" Text="@r.Group" /></td>
+                                <td>@if (layer == "Google") { <a class="kb-obj kb-obj-group" href="@("google-groep/" + Uri.EscapeDataString(r.GroupId[GroupRow.GooglePrefix.Length..]))">@r.Group</a> } else { <ObjectLink Id="@r.GroupId" Text="@r.Group" /> }</td>
                                 <td>@r.Type</td>
                                 <td>@r.StatusText</td>
                                 <td>@r.RouteText</td>
@@ -55,6 +70,7 @@
                         }
                     </tbody>
                 </table>
+                }
             </section>
         }
 
@@ -98,7 +114,29 @@
         Compute();
     }
 
-    private void MakePlan() => plan = target is null ? null : PlanBuilder.Mirror(State.Data, rules, target);
+    private void MakePlan() => plan = target is null ? null : PlanBuilder.Mirror(State.Data, rules, target, State.GoogleDomains);
+
+    private IEnumerable<MirrorRule> Visible(string layer) => rules.Where(r => r.Layer == layer && (!hideAlreadyMember || r.Status != MirrorStatus.AlreadyMember));
+
+    private IReadOnlyList<Person> Persons => new[] { reference, target }.OfType<Person>().ToList();
+
+    /// <summary>Only the systems where one of both has an account.</summary>
+    private IEnumerable<string> Layers
+    {
+        get
+        {
+            if (State.HasAd && Persons.Any(p => p.Ad is not null)) yield return "AD";
+            if (State.HasMicrosoft365 && Persons.Any(p => p.Entra is not null)) yield return "Cloud";
+            if (State.HasGoogle && Persons.Any(p => p.Google is not null)) yield return "Google";
+        }
+    }
+
+    private static Moss365.Core.Storage.TenantSystems SystemOf(string layer) => layer switch
+    {
+        "AD" => Moss365.Core.Storage.TenantSystems.ActiveDirectory,
+        "Google" => Moss365.Core.Storage.TenantSystems.GoogleWorkspace,
+        _ => Moss365.Core.Storage.TenantSystems.Microsoft365,
+    };
 
     private void Compute()
     {
@@ -111,7 +149,7 @@
         }
 
         rules = reference is not null && target is not null && reference.Key != target.Key
-            ? MirrorUser.Compute(State.Data, State.Config, reference, target)
+            ? MirrorUser.Compute(State.Data, State.Config, reference, target, State.HasGoogle ? new MirrorGoogle(State.GoogleGroupsKnown(reference), State.GoogleGroupsKnown(target), State.GoogleGroupsFollow) : null)
             : Array.Empty<MirrorRule>();
     }
 }

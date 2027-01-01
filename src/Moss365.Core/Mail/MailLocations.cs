@@ -62,6 +62,9 @@ public enum MailLocationReason
     Default,
     Domain,
     ByHand,
+
+    /// <summary>The person only has an account in Google (U46): a mailbox of Exchange needs one in AD or Entra.</summary>
+    Account,
 }
 
 public static class MailLocations
@@ -195,7 +198,8 @@ public static class MailLocations
 
     /// <summary>
     /// Where the mail of a person lives, and why: chosen by hand, else the system of the domain of the person's address
-    /// when that domain arrives elsewhere than the default (a second domain in another system), else the default.
+    /// when that domain arrives elsewhere than the default (a second domain in another system), else the default. Who is
+    /// only in Google is not in Exchange as long as the default is only a guess (U46).
     /// </summary>
     public static (MailSystem System, MailLocationReason Reason) Of(Person p, MailLocationSettings settings, TenantSystems systems)
     {
@@ -205,9 +209,17 @@ public static class MailLocations
         }
 
         var standard = DefaultOf(settings, systems);
-        if (!settings.DomainsAside && DomainOf(AddressOf(p)) is { } domain
-            && settings.Routes.FirstOrDefault(r => r.Error is null && string.Equals(r.Domain, domain, StringComparison.OrdinalIgnoreCase)) is { } route
-            && route.System is MailSystem.ExchangeOnline or MailSystem.Gmail && route.System != standard)
+        var route = DomainOf(AddressOf(p)) is { } domain ? settings.Routes.FirstOrDefault(r => r.Error is null && string.Equals(r.Domain, domain, StringComparison.OrdinalIgnoreCase)) : null;
+
+        // Nothing chosen and nothing checked: the default is only a guess, and who is only in Google has no mailbox in
+        // Exchange. Once it is chosen or checked, the page with the differences tells that the account is missing.
+        if (settings.Default == MailSystem.Unknown && route is null && standard is MailSystem.ExchangeOnline or MailSystem.ExchangeOnPremises
+            && p is { Google: not null, Ad: null, Entra: null })
+        {
+            return (MailSystem.Gmail, MailLocationReason.Account);
+        }
+
+        if (!settings.DomainsAside && route?.System is MailSystem.ExchangeOnline or MailSystem.Gmail && route.System != standard)
         {
             return (route.System, MailLocationReason.Domain);
         }

@@ -8,19 +8,23 @@
 @if (group is null)
 {
     <h1>@T["google.group.not-found"]</h1>
-    <p><a href="google-groepen">@T["google.group.back"]</a></p>
+    <p><a href="groepen">@T["group-detail.back-to-the-groups"]</a></p>
 }
 else
 {
     <h1>@(group.Name.Length > 0 ? group.Name : group.Email) <PlatformLabel Platform="Platform.GoogleWorkspace" /></h1>
     <p class="kb-zacht">@group.Email@(group.Aliases.Count > 0 ? " · " + string.Join(", ", group.Aliases) : string.Empty) · @T.Format("google.group.count", group.CountMembers)</p>
+    @if (State.SeveralSystems && GroupRow.Counterpart(State.Data, group) is { } own)
+    {
+        <p>@T["groups.also-in"] <SystemTags Systems="GroupRow.SystemsOf(own)" /> <ObjectLink Object="own.Ref" /></p>
+    }
     @if (Follows is { } from)
     {
         <div class="kb-melding">@T.Format("google.group.members-follow", Platforms.Name(from))</div>
     }
 
     <section class="kb-kaart" id="google-groep-gegevens">
-        <h2>@T["contact.details"]</h2>
+        <h2>@T["new-mailbox.details"]</h2>
         <div class="kb-raster">
             <label>@T["google.group.name"] <input class="kb-invoer" value="@name" @oninput="e => name = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage || Follows is not null)" aria-label="@T["google.group.name"]" /></label>
             <label>@T["google.group.description"] <input class="kb-invoer" value="@description" @oninput="e => description = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage || Follows is not null)" aria-label="@T["google.group.description"]" /></label>

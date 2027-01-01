@@ -46,7 +46,7 @@
     }
 
     /// <summary>
-    /// Online when the data of this tenant is live for every system it has (AD, Entra); otherwise offline, with the
+    /// Online when the data of this tenant is live for every system it has (AD, Entra, Google); otherwise offline, with the
     /// reason: the past, no network, only partly live, or the inventory.
     /// </summary>
     private (bool Live, string Text, string Why) Live
@@ -66,6 +66,7 @@
             var expected = new List<string>();
             if (State.HasAd) expected.Add("AD");
             if (State.HasMicrosoft365) expected.Add("Entra");
+            if (State.HasGoogle) expected.Add("Google");
             var liveOn = State.LiveOn;
             var live = expected.Where(liveOn.ContainsKey).ToList();
             var times = string.Join(", ", live.Select(p => T.Format("status.liveat", p, liveOn[p])));

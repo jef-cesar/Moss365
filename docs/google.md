@@ -142,6 +142,26 @@ lacks of Vault, context-aware access, advanced endpoint management and the secur
 without a Workspace licence. The editions are data in `src/Moss365.Core/Google/GoogleEditions.cs`: check them against
 Google's comparison of the editions when Google changes them.
 
+## Where somebody or something is (U46)
+
+A tenant with more than one system shows a small coloured tag for each system somebody exists in: **AD** (purple), **365**
+(blue) and **Google** (green). A tenant with one system has no tags, because there is nothing to tell apart.
+
+- **Gebruikers** has the column *Waar* and a filter: in one of the systems, not in one of them, or in more than one. An
+  account that is off in a system has its tag struck through.
+- **One list per subject**: *Groepen* also holds the Google groups, *Rooms* the calendar resources of Google, and *Nieuwe
+  gebruiker* first asks where the account comes: in AD, only in Microsoft 365 or only in Google. A group with the same
+  address in two systems is one row with both tags.
+- **The page of a person** shows every value once with the tags of the systems that have it. When they differ, every value
+  stands there with its own tag and the row is marked. All groups are in one list.
+- The members of Google groups are only read when you ask (the button *Google-groepen lezen*), or by themselves once you are
+  signed in at Google. They are never kept in a snapshot.
+- **Spiegelgebruiker** and **Functieprofielen** know the Google groups too, and a job profile the organisational unit. Who
+  takes over the groups of somebody always becomes an ordinary member, never an owner or a manager. Groups that follow from
+  AD or Entra are shown and not changed here.
+- **Opkuisronde** looks at the last sign-in of all systems and suspends a Google account that stands on its own. It never
+  deletes one.
+
 ## What Moss365 changes (G2)
 
 Every change is a plan, as for AD and Microsoft 365: a preview, the confirmation, the role of the app, the change log
@@ -152,18 +172,19 @@ more before it runs a step. Moss365 never deletes a user or a group in Google.
   employee id, the organisational unit and suspended; aliases (an address of a domain of the tenant that nobody has);
   a new password (only in the plan, never in a log; Helpdesk); signing out of every session (Helpdesk); revoking the
   access of every app (cannot be undone). A Google administrator as the target needs the profile Beheerder.
-- **A new user** on the page *Nieuwe Google-gebruiker*: the address by the naming rules of the organisation, the
-  organisational unit, the department and the employee id; the first password has to be changed at the first sign-in.
+- **A new user** on the page *Nieuwe gebruiker*, with the choice *Alleen in Google*: the address by the naming rules of the organisation, the
+  organisational unit, the department and the employee id, and the Google groups of a job profile or of a colleague; the
+  first password has to be changed at the first sign-in.
 - **The source of truth** (U33, the page *Bron van waarheid*): when Google gets its users from Entra (the provisioning
   of the enterprise app) or from AD (Directory Sync), the names, the department, the employee id and suspended follow
   from there, and with Directory Sync also the organisational unit (and with Password Sync the password). Those fields
   are shown, not edited: Moss365 refuses to write them in Google, where the synchronisation would overwrite them. The
   same holds for the name and the members of groups that follow another platform.
-- **Groups**, on the page *Google-groepen* and the page of a group: the name and the description; the members, read
+- **Groups**, on the page *Groepen* and the page of a group: the name and the description; the members, read
   when you ask, added with a role (member, manager, owner), removed, or given another role; an owner or a manager needs
   Beheerder, a member Groepsleden. With the part Google group settings: who may join, post and see the members, and
   members from outside, with a warning when the group opens up.
-- **Calendar resources**, on the page *Google-agendabronnen*: the name, the capacity, the floor and the description.
+- **Calendar resources**, on the page *Rooms* and the page of a resource: the name, the capacity, the floor and the description.
 - **Licences**, with the part Google licences, on the page of the person: assign a licence the organisation already
   uses, or remove one (Gmail, Drive and Calendar stop for that user).
 

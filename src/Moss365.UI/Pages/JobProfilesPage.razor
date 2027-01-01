@@ -62,7 +62,8 @@ else
         @if (person is not null)
         {
             <section class="kb-kaart">
-                <h2>@T.Format("job-profiles.0-versus-1", person.Name, profile.Name)</h2>
+                <h2>@T.Format("job-profiles.0-versus-1", person.Name, profile.Name) <SystemTags Systems="person.Systems" Off="person.SystemsOff" /></h2>
+                <GoogleGroupsRead Persons="new[] { person }" Read="Compute" />
                 <div class="kb-tegels">
                     @foreach (var g in comparison.GroupBy(i => i.StatusText))
                     {
@@ -145,15 +146,15 @@ else
         assignments = State.ProfileAssignments();
         holders = profile is null
             ? new()
-            : JobProfilePlans.Holders(State.Data, profile, assignments).Select(p => (p, JobProfilePlans.Compare(State.Data, State.Config, profile, p))).ToList();
-        comparison = profile is null || person is null ? Array.Empty<ProfileItem>() : JobProfilePlans.Compare(State.Data, State.Config, profile, person);
+            : JobProfilePlans.Holders(State.Data, profile, assignments).Select(p => (p, JobProfilePlans.Compare(State.Data, State.Config, profile, p, State.GoogleProfileOf(p)))).ToList();
+        comparison = profile is null || person is null ? Array.Empty<ProfileItem>() : JobProfilePlans.Compare(State.Data, State.Config, profile, person, State.GoogleProfileOf(person));
     }
 
     private void MakePlan()
     {
         if (profile is not null && person is not null)
         {
-            outcome = JobProfilePlans.Apply(State.Data, State.Config, profile, person, removeExtras, State.Hybrid);
+            outcome = JobProfilePlans.Apply(State.Data, State.Config, profile, person, removeExtras, State.Hybrid, State.GoogleProfileOf(person));
         }
     }
 

@@ -117,6 +117,7 @@ public static class LiveLoader
             GoogleResources = google.Resources?.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList() ?? current.GoogleResources,
             GoogleRoles = google.Roles?.ToList() ?? current.GoogleRoles,
             GoogleLicences = google.Licences?.ToList() ?? current.GoogleLicences,
+            Origin = "Live",
             Sources = sources,
         };
     }

@@ -18,6 +18,7 @@
                     <button class="kb-link" @onclick="() => Choose(r)">@r.Name</button>
                     <span class="kb-soort">@r.KindText</span>
                     <span class="kb-zacht">@r.Detail</span>
+                    <SystemTags Systems="SystemsOf(r)" />
                 </li>
             }
         </ul>
@@ -31,6 +32,9 @@
 
     /// <summary>Also guest users (0.31), e.g. to make them members of a group.</summary>
     [Parameter] public bool WithGuests { get; set; }
+
+    /// <summary>Also the groups of Google (U46), where the screen can change their members.</summary>
+    [Parameter] public bool WithGoogleGroups { get; set; }
     [Parameter] public EventCallback<ObjectRef> Selected { get; set; }
 
     private string search = string.Empty;
@@ -51,7 +55,7 @@
             var output = new List<ObjectRef>();
             if (Can(ObjectKind.User))
             {
-                output.AddRange(d.Persons.Where(p => (WithGuests || !p.IsGuest) && Past(p.Name, p.Upn, p.Ad?.SamAccountName, p.Entra?.Mail))
+                output.AddRange(d.Persons.Where(p => (WithGuests || !p.IsGuest) && Past(p.Name, p.Upn, p.Ad?.SamAccountName, p.Entra?.Mail, p.Google?.PrimaryEmail))
                     .Where(p => d.Index.Find(p.Upn) is not { Kind: ObjectKind.Mailbox or ObjectKind.Room })
                     .Select(d.Index.Ref));
             }
@@ -59,6 +63,10 @@
             if (Can(ObjectKind.Group))
             {
                 output.AddRange(d.Index.Groups.Where(g => Past(g.Name, g.Mail, g.Ad?.SamAccountName)).Select(g => g.Ref));
+                if (WithGoogleGroups)
+                {
+                    output.AddRange(d.GoogleGroups.Where(g => Past(g.Name, g.Email)).Select(GroupRow.GoogleRef));
+                }
             }
 
             if (Can(ObjectKind.Mailbox))
@@ -75,6 +83,14 @@
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Take(12).ToList();
         }
     }
+
+    private Moss365.Core.Storage.TenantSystems SystemsOf(ObjectRef r) => r.Kind switch
+    {
+        ObjectKind.User => State.Data.SearchPerson(r.Key)?.Systems ?? Moss365.Core.Storage.TenantSystems.None,
+        ObjectKind.Group when r.Key.StartsWith(GroupRow.GooglePrefix, StringComparison.Ordinal) => Moss365.Core.Storage.TenantSystems.GoogleWorkspace,
+        ObjectKind.Group => State.Data.Index.Group(r.Key) is { } g ? GroupRow.SystemsOf(g) : Moss365.Core.Storage.TenantSystems.None,
+        _ => Moss365.Core.Storage.TenantSystems.Microsoft365,
+    };
 
     private async Task Choose(ObjectRef r)
     {
