@@ -204,7 +204,7 @@ public sealed class GoogleTests
             Answer = (r, _) => r.RequestUri!.ToString() switch
             {
                 var u when u.Contains("/reports/", StringComparison.Ordinal) => (HttpStatusCode.Forbidden, """{"error":{"code":403,"message":"Request had insufficient authentication scopes."}}"""),
-                var u when u.Contains("licensing.googleapis.com", StringComparison.Ordinal) => (HttpStatusCode.Forbidden, """{"error":{"code":403,"message":"Enterprise License Manager API has not been used in project 123 before or it is disabled."}}"""),
+                var u when u.Contains("licensing.googleapis.com", StringComparison.Ordinal) => (HttpStatusCode.Forbidden, """{"error":{"code":403,"message":"Enterprise License Manager API has not been used in project 123456 before or it is disabled."}}"""),
                 _ => (HttpStatusCode.OK, "{}"),
             },
         };
@@ -212,7 +212,8 @@ public sealed class GoogleTests
         var checks = await connection.CheckAsync(CancellationToken.None);
         Assert.True(checks[0].Ok);
         Assert.Equal("admin@example.com", checks[0].Message);
-        Assert.Contains(checks, c => !c.Ok && c.Message!.Contains("licensing.googleapis.com", StringComparison.Ordinal));
+        var off = Assert.Single(checks, c => !c.Ok && c.Message!.Contains("licensing.googleapis.com", StringComparison.Ordinal));
+        Assert.Equal("https://console.developers.google.com/apis/api/licensing.googleapis.com/overview?project=123456", off.Link);
         Assert.Contains(checks, c => !c.Ok && c.Message!.Contains("opnieuw aan", StringComparison.Ordinal)); // a scope not granted
         Assert.DoesNotContain(google.Asked, a => a.Url.Contains("alertcenter", StringComparison.Ordinal)); // that part is off
         Assert.Contains(google.Asked, a => a.Url.Contains("customerId=example.com", StringComparison.Ordinal));
@@ -220,6 +221,22 @@ public sealed class GoogleTests
         // Not signed in: one line, and nothing else is asked
         var failing = new GoogleConnection(new HttpClient(google), _ => throw new InvalidOperationException("geen aanmelding"));
         Assert.Equal("geen aanmelding", Assert.Single(await failing.CheckAsync(CancellationToken.None)).Message);
+    }
+
+    /// <summary>An API that is off in the project gives one clear sentence with the page to turn it on, not the text of Google
+    /// with the question whether you are an administrator.</summary>
+    [Theory]
+    [InlineData("https://admin.googleapis.com/admin/directory/v1/users", """{"error":{"code":403,"message":"Admin SDK API has not been used in project 123456789012 before or it is disabled."}}""", "admin.googleapis.com", "123456789012")]
+    [InlineData("https://www.googleapis.com/groups/v1/groups/x", """{"error":{"code":403,"errors":[{"reason":"accessNotConfigured"}],"message":"Access Not Configured."}}""", "groupssettings.googleapis.com", "")]
+    [InlineData("https://storage.googleapis.com/b/o", """{"error":{"code":403,"details":[{"reason":"SERVICE_DISABLED","metadata":{"consumer":"projects/123456789012"}}]}}""", "storage-api.googleapis.com", "123456789012")]
+    public void AnApiThatIsOffSaysWhichOneAndWhereToTurnItOn(string url, string answer, string api, string project)
+    {
+        var error = GoogleConnection.Error(HttpStatusCode.Forbidden, url, answer);
+        Assert.Equal((api, project), (error.Off!.Api, error.Off.Project));
+        Assert.Contains(error.Off.Link, error.Message, StringComparison.Ordinal);
+        Assert.Contains("staat uit", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("beheerder van Google Workspace", error.Message, StringComparison.Ordinal);
+        Assert.Null(GoogleConnection.Error(HttpStatusCode.Forbidden, url, """{"error":{"code":403,"message":"Not Authorized to access this resource/api"}}""").Off);
     }
 
     [Fact]
@@ -322,7 +339,10 @@ public sealed class GoogleTests
         Assert.DoesNotContain(google.Asked, a => a.Url.Contains("/groups/v1/", StringComparison.Ordinal));
 
         var parts = new[] { Moss365.Core.Setup.GoogleParts.GroupSettings, Moss365.Core.Setup.GoogleParts.Alerts };
-        var connection = new GoogleConnection(new HttpClient(google), _ => Task.FromResult("token-1"), null, parts, "example.com");
+        var connection = new GoogleConnection(new HttpClient(google), _ => Task.FromResult("token-1"), () => "admin@example.com", parts, "example.com")
+        {
+            AlertToken = (user, _) => Task.FromResult("alerts-" + user),
+        };
         var team = (await connection.ReadAsync(null, CancellationToken.None)).Groups.Single();
         Assert.True(team.AnyoneCanJoin && team.AnyoneCanPost);
         Assert.True(team.AllowExternalMembers);
@@ -330,6 +350,12 @@ public sealed class GoogleTests
         var alert = Assert.Single(await connection.ReadAlertsAsync(new DateTimeOffset(2026, 11, 27, 0, 0, 0, TimeSpan.Zero), 100, CancellationToken.None));
         Assert.Equal(("Suspicious login", "HIGH", "an@example.com", "NOT_STARTED"), (alert.Activity, alert.Category, alert.TargetName, alert.Result));
         Assert.Contains(google.Asked, a => Uri.UnescapeDataString(a.Url).Contains("filter=createTime >= \"2026-11-27T00:00:00Z\"", StringComparison.Ordinal));
+
+        // The alerts go through the service account, on behalf of who signed in; without one that is what it says
+        Assert.All(google.Asked.Where(a => a.Url.Contains("alertcenter", StringComparison.Ordinal)), a => Assert.Equal("alerts-admin@example.com", a.Bearer));
+        var without = new GoogleConnection(new HttpClient(google), _ => Task.FromResult("token-1"), () => "admin@example.com", parts, "example.com");
+        Assert.Contains("serviceaccount", (await Assert.ThrowsAsync<InvalidOperationException>(() => without.ReadAlertsAsync(DateTimeOffset.UtcNow, 1, CancellationToken.None))).Message, StringComparison.Ordinal);
+        Assert.Contains(await without.CheckAsync(CancellationToken.None), c => c is { Ok: false, ServiceAccount: true });
 
         // The settings are stored with the groups
         var d = LiveLoader.WithGoogle(InventoryLoader.Build(TestData.Files()), new GoogleData(Array.Empty<GoogleUser>(), new[] { team }, Array.Empty<GoogleOrgUnit>()));
@@ -463,7 +489,8 @@ public sealed class GoogleTests
         var error = await Assert.ThrowsAsync<GoogleError>(() => connection.ReadAsync(null, CancellationToken.None));
         Assert.Equal(HttpStatusCode.Forbidden, error.Status);
         Assert.Contains("Not Authorized", error.Message, StringComparison.Ordinal);
-        Assert.Contains("Admin SDK", error.Message, StringComparison.Ordinal);
+        Assert.Contains("beheerder van Google Workspace", error.Message, StringComparison.Ordinal);
+        Assert.Null(error.Off);
         Assert.DoesNotContain("token-1", error.Message, StringComparison.Ordinal);
     }
 }

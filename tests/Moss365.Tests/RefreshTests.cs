@@ -265,6 +265,45 @@ public sealed class RefreshTests : IDisposable
         Assert.Equal("Gelukt RSAT", await check.InstallAsync("pwsh.exe", SystemCheck.Rsat, CancellationToken.None));
     }
 
+    private static async Task<IReadOnlyList<CheckRule>> CheckFor(string folder, ConnectionSettings settings, Moss365.Core.Setup.GcloudState? gcloud = null)
+        => await new SystemCheck(_ => new JsonPowerShell("{\"PowerShell\":\"7.4.5\",\"Editie\":\"Core\",\"Modules\":[]}"), () => new[] { ("PowerShell 7", "pwsh.exe") },
+            (host, _, _) => Task.FromResult(host != "alertcenter.googleapis.com"), folder, serverTime: _ => Task.FromResult<DateTimeOffset?>(DateTimeOffset.UtcNow),
+            installComponent: (c, _) => Task.FromResult(c), gcloud: _ => Task.FromResult(gcloud ?? new Moss365.Core.Setup.GcloudState(false, null, null, null, null)))
+            .CheckAsync(settings, null, CancellationToken.None);
+
+    /// <summary>The check of this PC also looks at what Google needs, and only at what the tenant has.</summary>
+    [Fact]
+    public async Task TheCheckOfThisPcLooksAtTheSystemsOfTheTenant()
+    {
+        var google = await CheckFor(_folder, new ConnectionSettings { Systems = Moss365.Core.Storage.TenantSystems.GoogleWorkspace, GoogleParts = new[] { Moss365.Core.Setup.GoogleParts.Alerts } });
+        Assert.DoesNotContain(google, r => r.Section.StartsWith("ExchangeOnline", StringComparison.Ordinal) || r.Section.StartsWith("ActiveDirectory", StringComparison.Ordinal)
+            || r.Section.Contains("microsoft", StringComparison.OrdinalIgnoreCase) || r.Section.StartsWith("Domeincontroller", StringComparison.Ordinal));
+        Assert.Contains("Google", google.Single(r => r.Section == "Klok").Explanation, StringComparison.Ordinal);
+
+        // gcloud is missing: the page can install it
+        var cli = google.Single(r => r.Section == "Google Cloud CLI");
+        Assert.Equal((CheckStatus.Warning, SystemCheck.GoogleCloudCli), (cli.Status, cli.Module));
+        Assert.Equal(CheckStatus.Good, google.Single(r => r.Section == "admin.googleapis.com").Status);
+        Assert.Equal(CheckStatus.Error, google.Single(r => r.Section == "alertcenter.googleapis.com").Status);
+        Assert.DoesNotContain(google, r => r.Section is "gmail.googleapis.com" or "vault.googleapis.com"); // these parts are off
+        Assert.Equal(CheckStatus.Warning, google.Single(r => r.Section == "De OAuth-client").Status);
+        Assert.Contains(google, r => r.Group == "Google Workspace" && r.Section == Moss365.Core.Localization.Texts.T["google-setup.key"]);
+
+        // Installed and signed in, and the client filled in
+        var ready = await CheckFor(_folder, new ConnectionSettings
+        {
+            Systems = Moss365.Core.Storage.TenantSystems.Both | Moss365.Core.Storage.TenantSystems.GoogleWorkspace,
+            GoogleDomain = "example.com", GoogleClientId = "111111111111-abc.apps.googleusercontent.com", GoogleClientSecret = "x",
+        }, new Moss365.Core.Setup.GcloudState(true, "beheer@example.com", null, null, null) { Version = "550.0.0" });
+        Assert.Equal((CheckStatus.Good, "550.0.0"), (ready.Single(r => r.Section == "Google Cloud CLI").Status, ready.Single(r => r.Section == "Google Cloud CLI").Value));
+        Assert.Equal(CheckStatus.Good, ready.Single(r => r.Section == "De OAuth-client").Status);
+        Assert.Contains(ready, r => r.Section == "graph.microsoft.com");
+        Assert.Contains(ready, r => r.Section.StartsWith("ActiveDirectory", StringComparison.Ordinal));
+
+        // AD and Microsoft 365 as before: nothing of Google
+        Assert.DoesNotContain(await CheckFor(_folder, new ConnectionSettings()), r => r.Group == "Google Workspace");
+    }
+
     /// <summary>The check can start while an earlier one still reads its script: Windows then lets nobody write that file.</summary>
     [Fact]
     public async Task TheCheckRunsWhileAnotherPowerShellReadsItsScript()

@@ -10,10 +10,10 @@ using Moss365.Core.Setup;
 namespace Moss365.Connections.Google;
 
 /// <summary>
-/// Tokens of the service account for the part Gmail settings (G2, U34): the OAuth 2.0 flow for server to server with a
-/// JWT signed with the private key (RS256), on behalf of one user of the domain (domain-wide delegation, the claim
-/// <c>sub</c>), only for the Gmail scopes, or (G4) in an instance of its own only for the scope of the devices. A token
-/// lives in memory for at most an hour, per user; nothing is written to a log.
+/// Tokens of the service account (G2, U34): the OAuth 2.0 flow for server to server with a JWT signed with the private key
+/// (RS256), on behalf of one user of the domain (domain-wide delegation, the claim <c>sub</c>), only for the Gmail scopes,
+/// or in an instance of its own only for the scope of the devices (G4) or of the alerts. A token lives in memory for at
+/// most an hour, per user; nothing is written to a log.
 /// </summary>
 internal sealed class GmailTokens(HttpClient http, GmailKey key, Func<DateTimeOffset>? clock = null, string? scope = null)
 {

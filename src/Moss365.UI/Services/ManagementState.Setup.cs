@@ -32,6 +32,12 @@ public sealed partial class ManagementState
             Config.PermissionParts.Add(part);
         }
 
+        // Another part is another sign-in at Google and another API: the last check no longer says anything
+        if (Core.Setup.GoogleParts.All.Any(p => p.Key == part))
+        {
+            GoogleSetupChecks = null;
+        }
+
         SaveConfig();
         Changed?.Invoke();
     }
@@ -201,7 +207,8 @@ public sealed partial class ManagementState
             outcome = "Mislukt: " + ex.Message;
         }
 
-        var ok = outcome == "Gelukt";
+        // Check.ps1 always answers in Dutch, the other components in the language of the app
+        var ok = outcome == "Gelukt" || outcome == Texts.T["report.succeeded"];
         ChangeLog.Write(new LogEntry(DateTimeOffset.Now, User, "Controle van deze pc", "Deze pc", "InstallComponent", rule.Module, rule.Section,
             $"{rule.Section} installeren ({rule.Group})", new Dictionary<string, string> { ["bron"] = rule.Solution ?? string.Empty },
             ok ? nameof(ResultStatus.Succeeded) : nameof(ResultStatus.Failed), ok ? string.Empty : outcome));

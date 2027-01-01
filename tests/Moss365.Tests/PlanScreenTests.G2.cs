@@ -252,8 +252,16 @@ public sealed partial class PlanScreenTests
 
         public TargetSystem TargetSystem => TargetSystem.Google;
 
-        public Task<GcloudState> ReadAsync(string projectId, CancellationToken cancel)
+        /// <summary>The project the OAuth client is in, when that is another one.</summary>
+        public string? ClientProject { get; set; }
+
+        public Task<GcloudState> ReadAsync(string projectId, string clientId, CancellationToken cancel)
         {
+            if (ClientProject is not null && clientId.Length > 0 && projectId != ClientProject)
+            {
+                return Task.FromResult(new GcloudState(true, "beheer@test.be", true, Array.Empty<string>(), null) { ClientProjectId = ClientProject });
+            }
+
             var made = Executed.Any(w => w.ChangeAction == ChangeAction.GcloudCreateProject);
             return Task.FromResult(new GcloudState(true, "beheer@test.be", made,
                 made ? GoogleSetup.NeededApis(new[] { GoogleParts.GmailSettings }) : null,
@@ -315,7 +323,9 @@ public sealed partial class PlanScreenTests
         Assert.Equal("moss365-contoso", s.Settings.GoogleProjectId);
 
         // Without the service account there is no client id to delegate to: the wizard says what comes first and shows no link
-        Assert.Contains("komt na het serviceaccount", page.Find("#google-inrichten ol").TextContent, StringComparison.Ordinal);
+        Assert.Contains("komt na het serviceaccount", page.Find("#google-stap-delegation").TextContent, StringComparison.Ordinal);
+        Assert.True(page.Find("#google-stap-project > details").HasAttribute("open"));
+        Assert.False(page.Find("#google-stap-client > details").HasAttribute("open"));
         Assert.DoesNotContain(page.FindAll("#google-inrichten a"), l => l.GetAttribute("href") == GoogleSetup.DelegationUrl);
         ConfirmSteady(page, () => { });
         page.WaitForAssertion(() => Assert.Contains(cloud.Executed, w => w.ChangeAction == ChangeAction.GcloudCreateGmailKey));
@@ -329,9 +339,51 @@ public sealed partial class PlanScreenTests
         Assert.DoesNotContain(s.ChangeLog.Recent(10), r => r.Parameters.Values.Any(v => v.Contains("PRIVATE", StringComparison.Ordinal)));
 
         // Checked again: nothing is left to do by command, the delegation stays by hand with the client id
-        page.WaitForAssertion(() => Assert.Contains("1234567890", page.Find("#google-inrichten").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(page.FindAll("#google-stap-delegation input"), i => i.GetAttribute("value") == "1234567890"));
         page.WaitForAssertion(() => Assert.Contains(page.FindAll("#google-inrichten a"), l => l.GetAttribute("href") == GoogleSetup.DelegationUrl));
         Assert.DoesNotContain("komt na het serviceaccount", page.Markup, StringComparison.Ordinal);
         Assert.Empty(s.GoogleSetupAssessment!.Plan);
+
+        // The project is done; the OAuth client is next, in the project that was filled in
+        page.WaitForAssertion(() => Assert.Contains("kb-wizard-done", page.Find("#google-stap-project").ClassName, StringComparison.Ordinal));
+        Assert.True(page.Find("#google-stap-client > details").HasAttribute("open"));
+        Assert.Contains(page.FindAll("#google-stap-client a"), l => l.GetAttribute("href") == GoogleSetup.ClientUrl("moss365-contoso"));
+    }
+
+    /// <summary>The client was made in another project than the one in the wizard: one button puts that right, and a sign-in
+    /// that was cancelled is a message.</summary>
+    [Fact]
+    public void TheWizardTakesOverTheProjectOfTheOAuthClientAndACancelledSignInIsAMessage()
+    {
+        var (hub, factories, _) = Hub("u41-ander-project");
+        using var _ = hub;
+        hub.Update(hub.CurrentTenant with { Systems = TenantSystems.GoogleWorkspace });
+        var s = hub.Current;
+        var factory = factories[hub.CurrentTenant.Id];
+        var cloud = new FakeGoogleSetup { ClientProject = "contoso-echt" };
+        cloud.Executed.Add(new Change { TargetSystem = TargetSystem.Google, ChangeAction = ChangeAction.GcloudCreateProject, Target = "contoso-echt", Description = "x" });
+        factory.GoogleSetupFake = cloud;
+        s.SaveGoogleSetupSettings("moss365-contoso", "test.be", "222222222222-abc.apps.googleusercontent.com", "geheim");
+        using var ctx = new Bunit.TestContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(s);
+        ctx.Services.AddSingleton<IConnectionFactory>(factory);
+        ctx.Services.AddSingleton<IAppEnvironment>(Services.GetRequiredService<IAppEnvironment>());
+        var page = ctx.RenderComponent<Moss365.UI.Components.GoogleSetupPanel>();
+        Do(page, () => page.FindAll("button").First(b => b.TextContent == "Controleren met gcloud").Click());
+
+        // No plan in the wrong project; the button takes over the right one
+        page.WaitForAssertion(() => Assert.Contains(page.FindAll("button"), b => b.TextContent == "Project contoso-echt gebruiken"));
+        Assert.Empty(s.GoogleSetupAssessment!.Plan);
+        Do(page, () => page.FindAll("button").First(b => b.TextContent == "Project contoso-echt gebruiken").Click());
+        page.WaitForAssertion(() => Assert.Equal("contoso-echt", s.Settings.GoogleProjectId));
+        page.WaitForAssertion(() => Assert.Contains("kb-wizard-done", page.Find("#google-stap-project").ClassName, StringComparison.Ordinal));
+        Assert.Equal("contoso-echt", page.Find("input[aria-label='Project-ID']").GetAttribute("value"));
+        Assert.True(page.Find("#google-stap-sign-in > details").HasAttribute("open"));
+
+        factory.GoogleFake = new FakeGoogleConnection(GoogleSample()) { CheckFails = new OperationCanceledException() };
+        Do(page, () => page.FindAll("button").First(b => b.TextContent == "Aanmelden bij Google en controleren").Click());
+        page.WaitForAssertion(() => Assert.Contains("Het aanmelden is geannuleerd.", page.Markup, StringComparison.Ordinal));
+        Assert.Null(s.Error);
     }
 }

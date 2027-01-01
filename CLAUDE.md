@@ -53,8 +53,12 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   is needed; the actions `GcloudCreateProject`, `GcloudEnableServices`, `GcloudCreateServiceAccount`,
   `GcloudCreateGmailKey`, role Settings), run by `Connections/Google/GcloudSetup.cs` (gcloud of the PC, fixed
   commands with checked arguments; the key comes back in `Secret` and `ManagementState.ExecuteGoogleSetupAsync` keeps
-  it with `SaveGmailKey`), shown by `GoogleSetupPanel` on `inrichten` (which fits Microsoft 365 or Google); the
-  consent screen, the OAuth client and the domain-wide delegation stay by hand and are checked afterwards.
+  it with `SaveGmailKey`), shown by `GoogleSetupPanel` on `inrichten` (which fits Microsoft 365 or Google;
+  `?systeem=google`); the consent screen, the OAuth client and the domain-wide delegation stay by hand and are checked
+  afterwards. `GoogleSetup.Steps` decides the five steps and which one is open (one clear thing to do); `ProjectNumberOf`
+  the client id finds the project it belongs to; `GcloudLocator` finds gcloud also when PATH is from before the
+  installation. An API that is off is `ApiOff` (`GoogleConnection.cs`): one sentence with its page. The check of the PC
+  (`Connections/Check/SystemCheck.cs`) only looks at what the systems of the tenant need (`ConnectionSettings.Systems`).
 - Without an app registration (U42, U43, [docs/without-app-registration.md](docs/without-app-registration.md)):
   `ConnectionSettings.MicrosoftSignIn` (`AppRegistration`, `PowerShell`, `MicrosoftClient`; `WithoutApp`), chosen with
   `ManagementState.SetMicrosoftSignIn` on `MicrosoftSignInPanel`. Only the transport under `GraphClient` differs:
@@ -107,7 +111,8 @@ that reads saved data, and `LegacyNames.TryParseEnum` for enum names stored as t
   `EffectiveSettings` for a tenant with Google), lane "Google" in `StartLoading`, `InventoryComponent.Google` and the
   tables `google-gebruikers.csv`, `google-groepen.csv`, `google-eenheden.csv`, `google-agendabronnen.csv`,
   `google-rollen.csv`, `google-licenties.csv`; `tools/Register-GoogleApp.ps1` (gcloud). A Google scope that can also
-  write is a part (`Setup/GoogleParts.cs`, U40: licences, group settings, alerts; `ConnectionSettings.GoogleParts`),
+  write is a part (`Setup/GoogleParts.cs`, U40: licences, group settings; `ConnectionSettings.GoogleParts`; the alerts go
+  only through the service account, `NeedsServiceAccount`, `AlertScope`: their scope in a sign-in makes Google refuse it all),
   asked only when on. Stay signed in keeps the refresh token in document `google-aanmelding` (DPAPI). The logs go to
   `LocalLog` as kinds `google-signin`, `google-audit`, `google-alert`. Editions are data (`Google/GoogleEditions.cs`).
   Writing (G2): `TargetSystem.Google`, the actions `Google...`/`Gmail...` (labels Google Workspace and Gmail), run by

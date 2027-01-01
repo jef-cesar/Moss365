@@ -7,24 +7,32 @@
 
 <h1>@T["menu.inrichten"]</h1>
 
-<p class="kb-zacht">
-    @Html("setup.intro", AppManifest.Name, State.Tenant.Name)
-</p>
-
 @if (State.IsHistoric)
 {
     <div class="kb-melding">@T["set-up-tenant.you-are-looking-at-a"]</div>
     return;
 }
 
+@* Both: one at a time, starting with what is not set up yet *@
+@if (State.HasGoogle && State.HasMicrosoft365)
+{
+    <div class="kb-segment" role="group" aria-label="@T["menu.inrichten"]">
+        <button class="kb-knop @(Google ? null : "kb-primair")" aria-pressed="@(Google ? "false" : "true")" @onclick="() => google = false">@T["systems.m365.name"]</button>
+        <button class="kb-knop @(Google ? "kb-primair" : null)" aria-pressed="@(Google ? "true" : "false")" @onclick="() => google = true">@T["systems.google.name"]</button>
+    </div>
+}
+
 @* U41: the Google side of the tenant, with gcloud on this PC *@
-@if (State.HasGoogle)
+@if (Google)
 {
     <GoogleSetupPanel />
 }
-
-@if (State.HasMicrosoft365)
+else if (State.HasMicrosoft365)
 {
+<p class="kb-zacht">
+    @Html("setup.intro", AppManifest.Name, State.Tenant.Name)
+</p>
+
 <section class="kb-kaart">
     <h2>@T["set-up-tenant.1-tenant"]</h2>
     <div class="kb-rij">
@@ -113,7 +121,7 @@
 }
 }
 
-@if (State.HasAd)
+@if (State.HasAd && !(Google && State.HasMicrosoft365))
 {
 <section class="kb-kaart">
     <h2>@T["set-up-tenant.4-active-directory"]</h2>
@@ -143,7 +151,7 @@
 </section>
 }
 
-@if (State.HasMicrosoft365)
+@if (State.HasMicrosoft365 && !Google)
 {
 <section class="kb-kaart">
     <h2>@T["set-up-tenant.5-exchange-online"]</h2>
@@ -161,7 +169,7 @@
 </section>
 }
 
-@if (State.HasAd || State.HasMicrosoft365)
+@if (!Google || (State.HasAd && !State.HasMicrosoft365))
 {
 <section class="kb-kaart">
     <h2>@T["set-up-tenant.6-first-read"]</h2>
@@ -177,6 +185,11 @@
 }
 
 @code {
+    /// <summary>inrichten?systeem=google opens the side of Google.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "systeem")] public string? SystemQuestion { get; set; }
+    private bool? google;
+    private bool Google => State.HasGoogle && (!State.HasMicrosoft365 || (google ??= SystemQuestion is { Length: > 0 } s
+        ? s.Equals("google", StringComparison.OrdinalIgnoreCase) : State.Settings.GraphFilled && !State.Settings.GoogleFilled));
     private string domain = string.Empty;
     private bool busy;
     private string? progress;

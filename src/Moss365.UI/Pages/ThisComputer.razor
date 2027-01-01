@@ -61,7 +61,7 @@ else
                                 <td>
                                     @r.Explanation
                                     @if (r.Status != CheckStatus.Good && r.Solution is not null) { <div><code>@r.Solution</code></div> }
-                                    @if (messages.TryGetValue(Key(r), out var m)) { <div class="@(m == "Gelukt" ? "kb-ok" : "kb-waarschuwing")">@m</div> }
+                                    @if (messages.TryGetValue(Key(r), out var m)) { <div class="@(m == "Gelukt" || m == T["report.succeeded"] ? "kb-ok" : "kb-waarschuwing")">@m</div> }
                                 </td>
                                 <td>
                                     @if (r.Status != CheckStatus.Good && r.Module is not null && r.PowerShell is not null)
@@ -103,7 +103,7 @@ else
         try
         {
             var p = new Progress<string>(t => { progress = t; _ = InvokeAsync(StateHasChanged); });
-            rules = await State.Check!.CheckAsync(State.Settings, p, CancellationToken.None);
+            rules = await State.Check!.CheckAsync(State.EffectiveSettings, p, CancellationToken.None);
             confirmAll = askAtOnce && Installable.Count > 0;
         }
         catch (Exception ex)
@@ -176,6 +176,7 @@ else
     {
         "PowerShell7" => T["code.this-computer.installs-powershell-7-through-winget"],
         "RSAT" => T["code.this-computer.installs-the-ad-module-as"],
+        Moss365.Core.Setup.GoogleSetup.CliModule => T["google-setup.cli.install-help"],
         _ => T.Format("code.this-computer.installs-for-your-account-from", r.Module),
     };
 }

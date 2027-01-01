@@ -3,11 +3,13 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Moss365.Core.Changes;
 using Moss365.Connections.Exchange;
+using Moss365.Core.Setup;
+using Moss365.Core.Storage;
 
 namespace Moss365.Connections.Check;
 
-/// <summary>Checks this PC: PowerShell, the modules for the app and the scripts, and whether AD and Microsoft 365 can
-/// be reached.</summary>
+/// <summary>Checks this PC: PowerShell, the modules for the app and the scripts, the Google Cloud CLI, and whether AD,
+/// Microsoft 365 and Google can be reached. Only what the systems of the tenant need.</summary>
 public sealed class SystemCheck : ISystemCheck
 {
     /// <summary>From this version on Connect-ExchangeOnline can use the token of the app (-AccessToken).</summary>
@@ -22,12 +24,14 @@ public sealed class SystemCheck : ISystemCheck
     private readonly Func<IReadOnlyList<(string Name, string FilePath)>> _powerShells;
     private readonly Func<string, int, CancellationToken, Task<bool>> _reachable;
     private readonly string _workFolder;
-    private readonly Func<CancellationToken, Task<DateTimeOffset?>> _serverTime;
+    private readonly Func<CancellationToken, Task<DateTimeOffset?>>? _serverTime;
+    private readonly Func<CancellationToken, Task<GcloudState>> _gcloud;
     private readonly Func<string, CancellationToken, Task<string>> _installComponent;
 
     /// <summary>Components outside PowerShell that the app installs itself (after confirmation).</summary>
     public const string PowerShell7 = "PowerShell7";
     public const string Rsat = "RSAT";
+    public const string GoogleCloudCli = GoogleSetup.CliModule;
 
     public SystemCheck(
         Func<string, IPowerShellStarter>? starter = null,
@@ -35,13 +39,15 @@ public sealed class SystemCheck : ISystemCheck
         Func<string, int, CancellationToken, Task<bool>>? reachable = null,
         string? workFolder = null,
         Func<CancellationToken, Task<DateTimeOffset?>>? serverTime = null,
-        Func<string, CancellationToken, Task<string>>? installComponent = null)
+        Func<string, CancellationToken, Task<string>>? installComponent = null,
+        Func<CancellationToken, Task<GcloudState>>? gcloud = null)
     {
         _starter = starter ?? (path => new PowerShellProcess(path));
         _powerShells = powerShells ?? PowerShellProcess.Available;
         _reachable = reachable ?? Reachable;
         _workFolder = workFolder ?? Path.Combine(Path.GetTempPath(), "Moss365");
-        _serverTime = serverTime ?? ServerTimeAsync;
+        _serverTime = serverTime;
+        _gcloud = gcloud ?? (cancel => new Google.GcloudSetup(Google.GcloudSetup.ProcessAsync).ReadAsync(string.Empty, string.Empty, cancel));
         _installComponent = installComponent ?? ComponentInstaller.InstallAsync;
     }
 
@@ -50,10 +56,13 @@ public sealed class SystemCheck : ISystemCheck
     public async Task<IReadOnlyList<CheckRule>> CheckAsync(ConnectionSettings settings, IProgress<string>? progress, CancellationToken cancel)
     {
         var rules = new List<CheckRule>();
+        var (ad, microsoft, google) = (settings.Systems.HasAd(), settings.Systems.HasMicrosoft365(), settings.Systems.HasGoogle());
         var shells = _powerShells();
         if (shells.Count == 0)
         {
-            rules.Add(new("PowerShell", "PowerShell", CheckStatus.Error, Texts.T["index.not-found"], Texts.T["code.system-check.without-powershell-exchange-does-not"]));
+            rules.Add(microsoft
+                ? new("PowerShell", "PowerShell", CheckStatus.Error, Texts.T["index.not-found"], Texts.T["code.system-check.without-powershell-exchange-does-not"])
+                : new("PowerShell", "PowerShell", CheckStatus.Warning, Texts.T["index.not-found"], Texts.T["code.system-check.for-the-scripts"]));
         }
 
         // The app uses the first one (PowerShell 7 if present) for Exchange
@@ -64,8 +73,9 @@ public sealed class SystemCheck : ISystemCheck
             try
             {
                 var (version, modules, _) = await RunScriptAsync(path, null, cancel);
-                rules.Add(new(name, Texts.T["update-panel.version"], CheckStatus.Good, version, i == 0 ? Texts.T["code.system-check.the-app-uses-this-powershell"] : Texts.T["code.system-check.for-the-scripts-if-you"]));
-                rules.AddRange(Assess(name, path, appUsedThis: i == 0, modules, settings.GraphFilled && settings.MicrosoftSignIn == MicrosoftSignIn.PowerShell));
+                rules.Add(new(name, Texts.T["update-panel.version"], CheckStatus.Good, version, i == 0 && microsoft ? Texts.T["code.system-check.the-app-uses-this-powershell"] : Texts.T["code.system-check.for-the-scripts-if-you"]));
+                rules.AddRange(Assess(name, path, appUsedThis: i == 0, modules, settings.GraphFilled && settings.MicrosoftSignIn == MicrosoftSignIn.PowerShell)
+                    .Where(r => r.Section.StartsWith("ActiveDirectory", StringComparison.Ordinal) ? ad : microsoft));
             }
             catch (Exception ex)
             {
@@ -81,7 +91,9 @@ public sealed class SystemCheck : ISystemCheck
         }
 
         progress?.Report(Texts.T["code.system-check.checking-the-clock"]);
-        rules.Add(Clock(DateTimeOffset.UtcNow, await _serverTime(cancel)));
+        var (clock, host) = microsoft || !google ? ("Microsoft", "login.microsoftonline.com") : ("Google", "accounts.google.com");
+        var serverTime = _serverTime is null ? await ServerTimeAsync(host, cancel) : await _serverTime(cancel);
+        rules.Add(Clock(DateTimeOffset.UtcNow, serverTime, clock));
 
         progress?.Report(Texts.T["code.system-check.checking-the-network"]);
         if (settings.AdFilled)
@@ -93,29 +105,114 @@ public sealed class SystemCheck : ISystemCheck
                 ldaps ? Texts.T["code.system-check.reachable-port-636"] : ldap ? Texts.T["code.system-check.reachable-port-389"] : Texts.T["code.system-check.not-reachable"],
                 ldap ? Texts.T["code.system-check.ad-through-ldap-signed-and"] : Texts.T["code.system-check.on-the-company-network-or"]));
         }
-        else
+        else if (ad)
         {
             rules.Add(new(Texts.T["compare.settings"], Texts.T["connections.domain-controller"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.fill-it-in-on-the"]));
         }
 
-        foreach (var (host, what) in new[] { ("login.microsoftonline.com", "aanmelden"), ("graph.microsoft.com", "Entra"), ("outlook.office365.com", "Exchange Online") })
+        if (microsoft)
         {
-            var ok = await _reachable(host, 443, cancel);
-            rules.Add(new(Texts.T["code.system-check.network"], host, ok ? CheckStatus.Good : CheckStatus.Error, ok ? "bereikbaar" : Texts.T["code.system-check.not-reachable"],
-                ok ? Texts.T.Format("code.system-check.needed-for", what) : Texts.T.Format("code.system-check.needed-for-check-the-internet", what)));
+            rules.AddRange(await HostsAsync(Texts.T["code.system-check.network"],
+                new[] { ("login.microsoftonline.com", Texts.T["code.system-check.signing-in"]), ("graph.microsoft.com", "Entra"), ("outlook.office365.com", "Exchange Online") }, cancel));
+            rules.Add(MicrosoftSettings(settings));
         }
 
-        rules.Add(settings.GraphFilled && settings.WithoutApp
-            ? new(Texts.T["compare.settings"], Texts.T["microsoft-signin.title"], CheckStatus.Good, Texts.T[$"microsoft-signin.{settings.MicrosoftSignIn}"], Texts.T["microsoft-signin.no-profiles"])
-            : settings.GraphFilled
-            ? new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Good, Texts.T["code.system-check.tenant-id-and-client-id"], Texts.T["code.system-check.after-a-new-version-check"])
-            : new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.set-up-the-tenant-settings"]));
+        if (google)
+        {
+            progress?.Report(Texts.T["code.system-check.checking-google"]);
+            rules.AddRange(await GoogleAsync(settings, cancel));
+        }
+
         return rules;
     }
 
+    /// <summary>Whether every host answers on port 443, all at once.</summary>
+    private async Task<IReadOnlyList<CheckRule>> HostsAsync(string group, IReadOnlyList<(string Host, string What)> hosts, CancellationToken cancel)
+        => await Task.WhenAll(hosts.Select(async h =>
+        {
+            var ok = await _reachable(h.Host, 443, cancel);
+            return new CheckRule(group, h.Host, ok ? CheckStatus.Good : CheckStatus.Error, Texts.T[ok ? "code.system-check.reachable" : "code.system-check.not-reachable"],
+                Texts.T.Format(ok ? "code.system-check.needed-for" : "code.system-check.needed-for-check-the-internet", h.What));
+        }));
+
+    /// <summary>The hosts of Google: signing in and the directory always, the others with their part.</summary>
+    internal static IReadOnlyList<(string Host, string What)> GoogleHosts(IReadOnlyCollection<string> parts)
+    {
+        var hosts = new List<(string, string)>
+        {
+            ("accounts.google.com", Texts.T["code.system-check.signing-in"]),
+            ("oauth2.googleapis.com", Texts.T["code.system-check.signing-in"]),
+            ("admin.googleapis.com", Texts.T["code.system-check.google-directory"]),
+        };
+        foreach (var (host, part) in new[]
+        {
+            ("licensing.googleapis.com", GoogleParts.Licences), ("www.googleapis.com", GoogleParts.GroupSettings), ("alertcenter.googleapis.com", GoogleParts.Alerts),
+            ("gmail.googleapis.com", GoogleParts.GmailSettings), ("vault.googleapis.com", GoogleParts.Vault), ("storage.googleapis.com", GoogleParts.Vault),
+            ("cloudidentity.googleapis.com", GoogleParts.Policies), ("cloudidentity.googleapis.com", GoogleParts.Devices),
+        })
+        {
+            if (GoogleParts.IsOn(parts, part) && !hosts.Any(h => h.Item1 == host))
+            {
+                hosts.Add((host, Texts.T[$"setup.part.{part}"]));
+            }
+        }
+
+        return hosts;
+    }
+
+    /// <summary>Everything of Google Workspace: the Google Cloud CLI and who is signed in to it, the hosts, the settings and
+    /// the key of the service account.</summary>
+    private async Task<IReadOnlyList<CheckRule>> GoogleAsync(ConnectionSettings settings, CancellationToken cancel)
+    {
+        const string Group = "Google Workspace";
+        const string Cli = "Google Cloud CLI";
+        var rules = new List<CheckRule>();
+        var g = await _gcloud(cancel);
+        if (!g.Installed)
+        {
+            rules.Add(GoogleSetup.CliComponent(Group));
+        }
+        else if (g.Error is { } wrong)
+        {
+            rules.Add(new(Group, Cli, CheckStatus.Warning, Texts.T["code.system-check.no-answer"], Texts.T.Format("google-setup.cli.error", wrong)));
+        }
+        else
+        {
+            rules.Add(new(Group, Cli, CheckStatus.Good, g.Version ?? Texts.T["code.system-check.installed"], Texts.T["google-setup.cli.needed"]));
+
+            // Once the project is set up, nobody has to stay signed in to gcloud
+            rules.Add(g.Account is { } account
+                ? new(Group, Texts.T["code.system-check.gcloud-account"], CheckStatus.Good, account, Texts.T["google-setup.cli.needed"])
+                : new(Group, Texts.T["code.system-check.gcloud-account"], settings.GoogleFilled ? CheckStatus.Good : CheckStatus.Warning, Texts.T["code.system-check.nobody"],
+                    Texts.T["google-setup.cli.needed"]));
+        }
+
+        rules.AddRange(await HostsAsync(Group, GoogleHosts(settings.GoogleParts), cancel));
+        rules.Add(!settings.GoogleFilled || settings.GoogleClientSecret.Trim().Length == 0
+            ? new(Group, Texts.T["google-setup.step.client"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.set-up-google"])
+            : GoogleSetup.ValidClientId(settings.GoogleClientId)
+                ? new(Group, Texts.T["google-setup.step.client"], CheckStatus.Good, Texts.T["code.system-check.filled-in"], Texts.T["code.system-check.google-check-project"])
+                : new(Group, Texts.T["google-setup.step.client"], CheckStatus.Error, Texts.T["code.system-check.not-right"], Texts.T["google-setup.client.invalid"]));
+        if (GoogleParts.NeedsServiceAccount(settings.GoogleParts))
+        {
+            rules.Add(settings.GmailKeyStore?.Load() is { Length: > 0 }
+                ? new(Group, Texts.T["google-setup.key"], CheckStatus.Good, Texts.T["code.system-check.kept"], Texts.T["code.system-check.google-check-project"])
+                : new(Group, Texts.T["google-setup.key"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.set-up-google"]));
+        }
+
+        return rules;
+    }
+
+    private static CheckRule MicrosoftSettings(ConnectionSettings settings)
+        => settings.GraphFilled && settings.WithoutApp
+            ? new(Texts.T["compare.settings"], Texts.T["microsoft-signin.title"], CheckStatus.Good, Texts.T[$"microsoft-signin.{settings.MicrosoftSignIn}"], Texts.T["microsoft-signin.no-profiles"])
+            : settings.GraphFilled
+            ? new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Good, Texts.T["code.system-check.tenant-id-and-client-id"], Texts.T["code.system-check.after-a-new-version-check"])
+            : new(Texts.T["compare.settings"], Texts.T["setup.step.app"], CheckStatus.Warning, Texts.T["code.system-check.not-filled-in"], Texts.T["code.system-check.set-up-the-tenant-settings"]);
+
     public async Task<string> InstallAsync(string powerShell, string module, CancellationToken cancel)
     {
-        if (module is PowerShell7 or Rsat)
+        if (module is PowerShell7 or Rsat or GoogleCloudCli)
         {
             return await _installComponent(module, cancel);
         }
@@ -218,30 +315,30 @@ public sealed class SystemCheck : ISystemCheck
     }
 
     /// <summary>Kerberos and the sign-in fail when the clock of the PC is more than five minutes off.</summary>
-    internal static CheckRule Clock(DateTimeOffset now, DateTimeOffset? server)
+    internal static CheckRule Clock(DateTimeOffset now, DateTimeOffset? server, string with = "Microsoft")
     {
         if (server is not { } s)
         {
-            return new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Warning, Texts.T["code.system-check.cannot-be-compared"], Texts.T["code.system-check.microsoft-not-reachable-to-check"]);
+            return new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Warning, Texts.T["code.system-check.cannot-be-compared"], Texts.T.Format("code.system-check.microsoft-not-reachable-to-check", with));
         }
 
         var off = Math.Abs((now - s).TotalSeconds);
         var text = off < 60 ? "juist" : Texts.T.Format("code.system-check.min-difference", Math.Round(off / 60));
         return off switch
         {
-            > 300 => new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Error, text, Texts.T["code.system-check.more-than-5-minutes-difference"]),
+            > 300 => new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Error, text, Texts.T.Format("code.system-check.more-than-5-minutes-difference", with)),
             > 60 => new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Warning, text, Texts.T["code.system-check.the-clock-is-a-bit"]),
-            _ => new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Good, text, Texts.T["code.system-check.in-sync-with-microsoft"]),
+            _ => new(Texts.T["code.system-check.this-pc"], "Klok", CheckStatus.Good, text, Texts.T.Format("code.system-check.in-sync-with-microsoft", with)),
         };
     }
 
     private static readonly HttpClient TimeClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
-    private static async Task<DateTimeOffset?> ServerTimeAsync(CancellationToken cancel)
+    private static async Task<DateTimeOffset?> ServerTimeAsync(string host, CancellationToken cancel)
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Head, "https://login.microsoftonline.com/");
+            using var request = new HttpRequestMessage(HttpMethod.Head, $"https://{host}/");
             using var answer = await TimeClient.SendAsync(request, cancel);
             return answer.Headers.Date;
         }

@@ -1,81 +1,143 @@
 @using Moss365.Core.Setup
 @using Moss365.Core.Permissions
-@* The wizard for Google Workspace (U41): gcloud on this PC reads the own Google Cloud project and runs what Google
-   allows by command as a plan; the consent screen, the OAuth client and the domain-wide delegation are explained step
-   by step and checked afterwards. *@
+@* The wizard for Google Workspace (U41), step by step: what is done is closed with a check mark, what is next is open. gcloud
+   on this PC runs what Google allows by command as a plan; the OAuth client and the domain-wide delegation are explained
+   where you need them; signing in at Google is the last step. *@
 @inject ManagementState State
 
 <section class="kb-kaart" id="google-inrichten">
     <h2>@T["google-setup.title"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
     <p class="kb-zacht">@T["google-setup.intro"]</p>
-
-    <h3>@T["google-setup.step1"]</h3>
-    <div class="kb-raster">
-        <label>@T["google-setup.project-id"] <input class="kb-invoer" value="@projectId" @oninput="e => projectId = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["google-setup.project-id"]" placeholder="@ExampleProject" spellcheck="false" /></label>
-        <label>@T["connections.google.domain"] <input class="kb-invoer" value="@domain" @oninput="e => domain = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.domain"]" spellcheck="false" /></label>
-        <label>@T["connections.google.client-id"] <input class="kb-invoer" value="@clientId" @oninput="e => clientId = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.client-id"]" autocomplete="off" spellcheck="false" /></label>
-        <label>@T["connections.google.client-secret"] <input class="kb-invoer" type="password" value="@secret" @oninput="e => secret = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.client-secret"]" autocomplete="off" placeholder="@SecretHint" /></label>
-    </div>
-    @if (projectId.Trim().Length > 0 && !GoogleSetup.ValidProjectId(projectId.Trim())) { <span class="kb-waarschuwing">@T["google-setup.project.invalid"]</span> }
-    <div class="kb-filters">
-        <button class="kb-knop" disabled="@(!CanSet)" @onclick="Save">@T["connections.save-settings"]</button>
-        @if (State.GoogleCloud is { Installed: true, Account: null })
-        {
-            <button class="kb-knop kb-primair" disabled="@busy" @onclick="SignIn">@T["google-setup.sign-in-gcloud"]</button>
-        }
-        <button class="kb-knop kb-primair" disabled="@(busy || !State.GoogleSetupAvailable)" @onclick="Read">@(State.GoogleCloud is null ? T["google-setup.check"] : T["code.set-up-tenant.check-again"])</button>
-        @if (busy && progress is not null) { <span class="kb-zacht">@progress</span> }
-    </div>
     @if (!State.GoogleSetupAvailable) { <div class="kb-melding">@T["google-setup.not-available"]</div> }
     @if (error is not null) { <div class="kb-melding kb-fout">@error</div> }
 
-    @if (State.GoogleSetupAssessment is { } a)
-    {
-        <h3>@T["google-setup.step2"]</h3>
-        <table class="kb-tabel">
-            <thead><tr><th></th><th>@T["tenant-compare.area"]</th><th>@T["service-health-card.what"]</th><th>@T["this-computer.found"]</th></tr></thead>
-            <tbody>
-                @foreach (var i in a.Items)
-                {
-                    <tr class="kb-controle-@Css(i.Status)">
-                        <td aria-label="@i.Status">@(i.Status switch { SetupStatus.InOrder => "✓", SetupStatus.Missing => "✗", SetupStatus.Unknown => "?", _ => "!" })</td>
-                        <td>@i.Step</td>
-                        <td>@i.Name</td>
-                        <td>@i.Explanation</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-
-        @if (a.Plan.Count > 0)
+    <ol class="kb-wizard">
+        @{ var number = 0; }
+        @foreach (var step in State.GoogleSetupSteps)
         {
-            <PlanView @key="planKey" Plan="a.Plan" Title="@T["google-setup.plan"]" Context="@($"Google inrichten {State.Tenant.Name}")" Run="(p, c, r) => State.ExecuteGoogleSetupAsync(p, c, r)" Executed="_ => planKey++" />
-        }
+            number++;
+            <li class="kb-wizard-stap kb-wizard-@step.State.ToString().ToLowerInvariant()" id="@($"google-stap-{step.Key}")">
+                <details open="@(step.State == GoogleStepState.Now)">
+                    <summary>
+                        <span class="kb-wizard-nummer" aria-hidden="true">@(step.State == GoogleStepState.Done ? "✓" : number.ToString(System.Globalization.CultureInfo.InvariantCulture))</span>
+                        <strong>@T[$"google-setup.step.{step.Key}"]</strong>
+                        <span class="kb-label">@T[$"google-setup.state.{step.State}"]</span>
+                    </summary>
+                    <div class="kb-wizard-inhoud">
+                        @switch (step.Key)
+                        {
+                            case GoogleSetup.Cli:
+                                @Findings(step)
+                                <div class="kb-filters">
+                                    @if (State.GoogleCloud is { Installed: false } && State.Check is not null && CanSet)
+                                    {
+                                        @if (confirmInstall)
+                                        {
+                                            <span>@T["google-setup.cli.install-help"]</span>
+                                            <button class="kb-knop kb-primair" disabled="@busy" @onclick="InstallCli">@T["this-computer.yes-install"]</button>
+                                            <button class="kb-knop" disabled="@busy" @onclick="() => confirmInstall = false">@T["action.cancel"]</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="kb-knop kb-primair" disabled="@busy" @onclick="() => confirmInstall = true">@T["google-setup.cli.install"]</button>
+                                        }
+                                    }
+                                    @if (State.GoogleCloud is { Installed: true, Account: null, Error: null })
+                                    {
+                                        <button class="kb-knop kb-primair" disabled="@busy" @onclick="SignInGcloud">@T["google-setup.sign-in-gcloud"]</button>
+                                    }
+                                    <button class="kb-knop @(State.GoogleCloud is null ? "kb-primair" : null)" disabled="@(busy || !State.GoogleSetupAvailable)" @onclick="Read">@(State.GoogleCloud is null ? T["google-setup.check"] : T["code.set-up-tenant.check-again"])</button>
+                                    @if (State.GoogleCloud is { Installed: true, Account: not null })
+                                    {
+                                        <button class="kb-knop" disabled="@busy" @onclick="SignInGcloud">@T["google-setup.cli.other-account"]</button>
+                                    }
+                                    @if (State.GoogleCloud is { Installed: false }) { <a href="@GoogleSetup.InstallUrl" target="_blank" rel="noopener">@T["google-setup.cli.download"]</a> }
+                                </div>
+                                break;
 
-        <h3>@T["google-setup.step3"]</h3>
-        <ol class="kb-stappen">
-            <li>@T["google-setup.manual.consent"] <a href="@ConsentLink" target="_blank" rel="noopener">@T["google-setup.open-console"]</a></li>
-            <li>@T["google-setup.manual.client"] <a href="@ClientLink" target="_blank" rel="noopener">@T["google-setup.open-console"]</a></li>
-            @if (GmailOn)
-            {
-                <li>
-                    @if (DelegationClientId is not { Length: > 0 } id)
-                    {
-                        @* Without the service account there is nothing to fill in there yet, and the OAuth client is the wrong one *@
-                        @T["google-setup.manual.delegation-first"]
-                    }
-                    else
-                    {
-                        @T["google-setup.manual.delegation"] <a href="@GoogleSetup.DelegationUrl" target="_blank" rel="noopener">@T["google-setup.open-admin"]</a>
-                        <div class="kb-raster">
-                            <div class="kb-veld"><span>@T["connections.gmail.client-id"]</span><CopyField Value="@id" Label="@T["connections.gmail.client-id"]" /></div>
-                            <div class="kb-veld"><span>@T["connections.gmail.scopes"]</span><CopyField Value="@GmailScopes" Label="@T["connections.gmail.scopes"]" /></div>
-                        </div>
-                    }
-                </li>
-            }
-        </ol>
-        <p class="kb-zacht">@T["google-setup.after-manual"]</p>
+                            case GoogleSetup.Project:
+                                <p>@T["google-setup.project.help"]</p>
+                                @if (State.GoogleCloud?.ClientProjectId is { } other)
+                                {
+                                    <div class="kb-melding">
+                                        <p>@step.Items[0].Explanation</p>
+                                        <button class="kb-knop kb-primair" disabled="@(busy || !CanSet)" @onclick="UseClientProject">@T.Format("google-setup.project.use", other)</button>
+                                    </div>
+                                }
+                                <div class="kb-filters">
+                                    <label>@T["google-setup.project-id"] <input class="kb-invoer" value="@projectId" @oninput="e => projectId = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["google-setup.project-id"]" placeholder="@ExampleProject" spellcheck="false" /></label>
+                                    <button class="kb-knop @(State.GoogleCloud?.ClientProjectId is null ? "kb-primair" : null)" disabled="@(busy || !State.GoogleSetupAvailable)" @onclick="Read">@T["google-setup.save-and-check"]</button>
+                                </div>
+                                @if (projectId.Trim().Length > 0 && !GoogleSetup.ValidProjectId(projectId.Trim())) { <p class="kb-waarschuwing">@T["google-setup.project.invalid"]</p> }
+                                <details class="kb-later">
+                                    <summary>@T.Format("google-setup.parts", GoogleParts.All.Count(p => GoogleParts.IsOn(State.Config.PermissionParts, p.Key)))</summary>
+                                    <p class="kb-zacht">@T["connections.google.parts.help"]</p>
+                                    <GooglePartsChoice Changed="() => planKey++" />
+                                </details>
+                                @if (State.GoogleCloud is { ClientProjectId: null, Account: not null }) { @Findings(step) }
+                                @if (State.GoogleSetupAssessment is { Plan.Count: > 0 } a)
+                                {
+                                    <PlanView @key="planKey" Plan="a.Plan" Title="@T["google-setup.plan"]" Context="@($"Google inrichten {State.Tenant.Name}")" Run="(p, c, r) => State.ExecuteGoogleSetupAsync(p, c, r)" Executed="_ => planKey++" />
+                                }
+                                break;
+
+                            case GoogleSetup.Client:
+                                <p>@T["google-setup.client.help"]</p>
+                                <ol class="kb-wizard-uitleg">
+                                    <li>@T["google-setup.manual.consent"] <a href="@GoogleSetup.ConsentUrl(Project)" target="_blank" rel="noopener">@T["google-setup.open-consent"]</a></li>
+                                    <li>@T["google-setup.manual.client"] <a href="@GoogleSetup.ClientUrl(Project)" target="_blank" rel="noopener">@T["google-setup.open-clients"]</a></li>
+                                    <li>
+                                        @T["google-setup.manual.fill-in"]
+                                        <div class="kb-raster">
+                                            <label>@T["connections.google.domain"] <input class="kb-invoer" value="@domain" @oninput="e => domain = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.domain"]" placeholder="@ExampleDomain" spellcheck="false" /></label>
+                                            <label>@T["connections.google.client-id"] <input class="kb-invoer" value="@clientId" @oninput="e => clientId = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.client-id"]" placeholder="@ExampleClient" autocomplete="off" spellcheck="false" /></label>
+                                            <label>@T["connections.google.client-secret"] <input class="kb-invoer" type="password" value="@secret" @oninput="e => secret = e.Value?.ToString() ?? string.Empty" disabled="@(!CanSet)" aria-label="@T["connections.google.client-secret"]" autocomplete="off" placeholder="@SecretHint" /></label>
+                                        </div>
+                                        @if (clientId.Trim().Length > 0 && !GoogleSetup.ValidClientId(clientId)) { <p class="kb-waarschuwing">@T["google-setup.client.invalid"]</p> }
+                                        <button class="kb-knop kb-primair" disabled="@(busy || !CanSet)" @onclick="SaveClient">@T["connections.save-settings"]</button>
+                                    </li>
+                                </ol>
+                                @Findings(step, notYet: false)
+                                break;
+
+                            case GoogleSetup.Delegation:
+                                @if (GoogleSetup.DelegationClientId(State.GoogleSetupInput) is not { Length: > 0 } id)
+                                {
+                                    @* Without the service account there is nothing to fill in there yet, and the OAuth client is the wrong one *@
+                                    <p>@T["google-setup.manual.delegation-first"]</p>
+                                }
+                                else
+                                {
+                                    <p>@T["google-setup.manual.delegation"] <a href="@GoogleSetup.DelegationUrl" target="_blank" rel="noopener">@T["google-setup.open-admin"]</a></p>
+                                    <div class="kb-raster">
+                                        <div class="kb-veld"><span>@T["connections.gmail.client-id"]</span><CopyField Value="@id" Label="@T["connections.gmail.client-id"]" /></div>
+                                        <div class="kb-veld"><span>@T["connections.gmail.scopes"]</span><CopyField Value="@DelegationScopes" Label="@T["connections.gmail.scopes"]" /></div>
+                                    </div>
+                                    @Findings(step, notYet: false)
+                                }
+                                break;
+
+                            default:
+                                <p>@T["google-setup.sign-in.help"]</p>
+                                <div class="kb-filters">
+                                    <button class="kb-knop @(step.State == GoogleStepState.Done ? null : "kb-primair")" disabled="@(busy || !State.GoogleSetupAvailable || !State.EffectiveSettings.GoogleFilled)" @onclick="Check">@(State.GoogleSetupChecks is null ? T["google-setup.sign-in.button"] : T["code.set-up-tenant.check-again"])</button>
+                                </div>
+                                @Findings(step, notYet: false)
+                                @if (step.State != GoogleStepState.Done) { <p class="kb-zacht">@T["google-setup.sign-in.blocked"]</p> }
+                                break;
+                        }
+                        @if (busy && working == step.Key) { <p class="kb-zacht" role="status">@(progress ?? T["google-setup.busy"])</p> }
+                    </div>
+                </details>
+            </li>
+        }
+    </ol>
+    @if (State.GoogleSetupSteps is { Count: > 0 } all && all.All(s => s.State == GoogleStepState.Done))
+    {
+        <div class="kb-filters">
+            <span class="kb-ok">@T["google-setup.done"]</span>
+            <button class="kb-knop kb-primair" disabled="@(State.TaskBusy || !State.CanConnect)" @onclick="() => State.StartLoading(LoadKind.Google)">@T["connections.google.read"]</button>
+        </div>
     }
 </section>
 
@@ -85,32 +147,38 @@
     private string clientId = string.Empty;
     private string secret = string.Empty;
     private bool busy;
+    private bool confirmInstall;
+    private string? working;
     private string? progress;
     private string? error;
     private int planKey;
 
     private const string ExampleProject = "moss365-contoso";
+    private const string ExampleDomain = "contoso.com";
+    private const string ExampleClient = "123...apps.googleusercontent.com";
 
     private bool CanSet => !State.IsHistoric && State.Can(Permission.Settings);
 
-    private bool GmailOn => Moss365.Core.Setup.GoogleParts.IsOn(State.Config.PermissionParts, Moss365.Core.Setup.GoogleParts.GmailSettings);
-
     private string SecretHint => State.Settings.GoogleClientSecret.Length > 0 ? T["google-setup.secret-kept"] : string.Empty;
 
-    private string Project => GoogleSetup.ValidProjectId(State.Settings.GoogleProjectId) ? State.Settings.GoogleProjectId : string.Empty;
+    private string Project => State.Settings.GoogleProjectId.Trim();
 
-    private string ConsentLink => Project.Length > 0 ? GoogleSetup.ConsentUrl(Project) : "https://console.cloud.google.com/apis/credentials/consent";
+    private string DelegationScopes => string.Join(",", GoogleParts.DelegationScopes(State.GoogleParts));
 
-    private string ClientLink => Project.Length > 0 ? GoogleSetup.ClientUrl(Project) : "https://console.cloud.google.com/apis/credentials";
+    protected override void OnInitialized() => Fill();
 
-    private string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.DelegationScopes(State.GoogleParts));
+    private void Fill() => (projectId, domain, clientId) = (State.Settings.GoogleProjectId, State.Settings.GoogleDomain, State.Settings.GoogleClientId);
 
-    private string? DelegationClientId => State.GmailKey?.ClientId ?? State.GoogleCloud?.ServiceAccountClientId;
-
-    protected override void OnInitialized()
-    {
-        (projectId, domain, clientId) = (State.Settings.GoogleProjectId, State.Settings.GoogleDomain, State.Settings.GoogleClientId);
-    }
+    /// <summary>What was found in a step; what was simply not looked at yet is only shown where that helps.</summary>
+    private RenderFragment Findings(GoogleSetupStep step, bool notYet = true) => @<ul class="kb-wizard-punten">
+        @foreach (var i in step.Items.Where(i => notYet || i.Status is not (SetupStatus.Unknown or SetupStatus.Missing) || (State.GoogleSetupChecks is not null && i.Status == SetupStatus.Missing)))
+        {
+            <li class="kb-wizard-punt-@i.Status.ToString().ToLowerInvariant()">
+                <span aria-label="@i.Status">@(i.Status switch { SetupStatus.InOrder => "✓", SetupStatus.Missing => "✗", SetupStatus.Unknown => "?", _ => "!" })</span>
+                <span><strong>@i.Name</strong> @i.Explanation @if (i.Link is { } link) { <a href="@link" target="_blank" rel="noopener">@T["google-setup.open-page"]</a> }</span>
+            </li>
+        }
+    </ul>;
 
     private void Save()
     {
@@ -119,34 +187,70 @@
         planKey++;
     }
 
-    private async Task Read()
+    /// <summary>Runs a step of the wizard: busy while it runs, and whatever goes wrong is a message on the page.</summary>
+    private async Task Work(string step, Func<IProgress<string>, Task<string?>> run)
     {
-        busy = true;
-        error = null;
-        if (projectId != State.Settings.GoogleProjectId || domain != State.Settings.GoogleDomain || clientId != State.Settings.GoogleClientId || secret.Length > 0)
+        (busy, working, error) = (true, step, null);
+        try
+        {
+            error = await run(new Progress<string>(t => { progress = t; _ = InvokeAsync(StateHasChanged); }));
+        }
+        catch (OperationCanceledException)
+        {
+            error = T["google.sign-in-cancelled"];
+        }
+        finally
+        {
+            (busy, working, progress) = (false, null, null);
+            planKey++;
+        }
+    }
+
+    private bool Edited => projectId.Trim() != State.Settings.GoogleProjectId || domain.Trim() != State.Settings.GoogleDomain || clientId.Trim() != State.Settings.GoogleClientId || secret.Length > 0;
+
+    private Task Read() => Work(State.GoogleCloud is { Account: not null } ? GoogleSetup.Project : GoogleSetup.Cli, async p =>
+    {
+        if (Edited && CanSet)
         {
             Save();
         }
 
-        var p = new Progress<string>(t => { progress = t; _ = InvokeAsync(StateHasChanged); });
-        error = await State.ReadGoogleSetupAsync(p);
-        planKey++;
-        busy = false;
-        progress = null;
-    }
+        return await State.ReadGoogleSetupAsync(p);
+    });
 
-    private async Task SignIn()
-    {
-        busy = true;
-        error = await State.SignInGcloudAsync();
-        planKey++;
-        busy = false;
-    }
+    private Task SignInGcloud() => Work(GoogleSetup.Cli, _ => State.SignInGcloudAsync());
 
-    private static string Css(SetupStatus s) => s switch
+    private Task UseClientProject() => Work(GoogleSetup.Project, async _ =>
     {
-        SetupStatus.InOrder => "good",
-        SetupStatus.Missing => "error",
-        _ => "warning",
-    };
+        var failed = await State.UseProjectOfClientAsync();
+        Fill();
+        return failed;
+    });
+
+    /// <summary>Keeps the OAuth client, and looks at once whether it is one of this project.</summary>
+    private Task SaveClient() => Work(GoogleSetup.Client, async p =>
+    {
+        Save();
+        return State.GoogleCloud is { Account: not null } ? await State.ReadGoogleSetupAsync(p) : null;
+    });
+
+    private Task InstallCli() => Work(GoogleSetup.Cli, async p =>
+    {
+        confirmInstall = false;
+        p.Report(T.Format("code.this-computer.installing", "Google Cloud CLI"));
+        var outcome = await State.InstallAsync(GoogleSetup.CliComponent(T["code.system-check.this-pc"]));
+        var failed = await State.ReadGoogleSetupAsync(p);
+        return State.GoogleCloud is { Installed: true } ? failed : outcome;
+    });
+
+    private Task Check() => Work(GoogleSetup.SignIn, async p =>
+    {
+        if (Edited && CanSet)
+        {
+            Save();
+        }
+
+        await State.CheckGoogleSetupAsync(p);
+        return null;
+    });
 }

@@ -12,12 +12,14 @@
          (alertcenter.googleapis.com), the Gmail API (gmail.googleapis.com) for the part Gmail settings, and Vault
          (vault.googleapis.com) with Cloud Storage (storage-api.googleapis.com) for the part Google Vault. Turning an
          API on gives no right by itself: a part only asks its scope when it is on in Moss365.
+    The wizard in Moss365 (Set up tenant) does the same step by step; use this script when you set up the project
+    without the app. An OAuth client made earlier belongs to its own project: use the id of that project here.
     Two steps stay by hand in the console, because Google has no command for them; the script shows the links:
       3. the OAuth consent screen, of the type Internal (only accounts of the organisation);
       4. an OAuth client of the type Desktop app. Fill in its client ID and secret in Moss365, on Connections, with the
          primary domain of Google Workspace.
     Moss365 accepts only an account of that domain, and every change it makes is a plan with a confirmation.
-    With -Gmail (the part Gmail settings, U34) the script also:
+    With -Gmail (the parts Gmail settings, U34, and Google alerts) the script also:
       5. creates the service account moss365-gmail (or uses it) and a key for it in a JSON file. Choose that file in
          Moss365, on Connections, and delete it afterwards: Moss365 keeps the key encrypted.
       6. shows the client id and the scopes to add by hand in the admin console of Google, under Security, API
@@ -35,7 +37,7 @@
     The id of the Google Cloud organisation to create the project in (optional).
 
 .PARAMETER Gmail
-    Also the service account for the part Gmail settings, with a key in a JSON file.
+    Also the service account for the parts Gmail settings and Google alerts, with a key in a JSON file.
 
 .PARAMETER Sleutelbestand
     Where the key of the service account is written. Default: moss365-gmail-sleutel.json in the current folder.
@@ -93,11 +95,11 @@ Write-Host "APIs turned on: $($apis -join ', ')."
 # 3 and 4. By hand in the console
 Write-Host ''
 Write-Host 'Now in the console, as the script cannot do this:'
-Write-Host "  3. Consent screen, type Internal: https://console.cloud.google.com/apis/credentials/consent?project=$ProjectId"
-Write-Host "  4. OAuth client, type Desktop app: https://console.cloud.google.com/apis/credentials/oauthclient?project=$ProjectId"
+Write-Host "  3. Consent screen, type Internal: https://console.cloud.google.com/auth/overview?project=$ProjectId"
+Write-Host "  4. OAuth client, type Desktop app: https://console.cloud.google.com/auth/clients?project=$ProjectId"
 Write-Host 'Then fill in the client ID, the secret and the primary domain in Moss365, on Connections.'
 
-# 5 and 6. The service account of the part Gmail settings (U34)
+# 5 and 6. The service account of the parts Gmail settings (U34) and Google alerts
 if ($Gmail) {
     $account = "moss365-gmail@$ProjectId.iam.gserviceaccount.com"
     & gcloud iam service-accounts describe $account "--project=$ProjectId" '--format=value(email)' 2>$null | Out-Null
@@ -118,10 +120,11 @@ if ($Gmail) {
 
     $clientId = (Invoke-Gcloud @('iam', 'service-accounts', 'describe', $account, "--project=$ProjectId", '--format=value(oauth2ClientId)') | Select-Object -Last 1)
     Write-Host ''
-    Write-Host "The key is in $Sleutelbestand. Choose it in Moss365 (Connections, Service account for Gmail), then delete the file."
+    Write-Host "The key is in $Sleutelbestand. Choose it in Moss365 (Connections, Service account of Google), then delete the file."
     Write-Host 'Then, as a super administrator, in the admin console of Google:'
     Write-Host '  Security, API controls, Domain-wide delegation: https://admin.google.com/ac/owl/domainwidedelegation'
     Write-Host "  Client ID: $clientId"
     Write-Host '  Scopes: https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing'
+    Write-Host '  With the part Google alerts also: https://www.googleapis.com/auth/apps.alerts'
     Write-Host '  With the part Google devices also: https://www.googleapis.com/auth/cloud-identity.devices.readonly'
 }

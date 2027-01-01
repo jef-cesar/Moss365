@@ -12,22 +12,36 @@ this project once per organisation.
 
 ### With the wizard (U41)
 
-On the page *Inrichten* (settings), a tenant with Google has a part *Google Workspace inrichten*:
+On the page *Tenant inrichten* (settings) choose *Google Workspace*. The wizard has five steps. A step that is done is
+closed with a check mark, and the step that is next is open:
 
-1. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) on this PC (or `winget install
-   Google.CloudSDK`). Fill in a project id (6 to 30 lowercase letters, digits and hyphens, for example
-   `moss365-contoso`) and the primary domain, and choose *Controleren met gcloud*. *Aanmelden bij gcloud* signs gcloud in
-   in the browser, with an account that may create projects; gcloud uses its own client for that, as the wizard of
-   Microsoft 365 uses Graph PowerShell.
-2. The overview says what is in order and what is missing. What gcloud can do becomes a plan: the project, its APIs
-   (the Admin SDK and those of the parts that are on) and, with the part Gmail settings, the service account and its
-   key. The key goes straight into the tenant database, encrypted with your Windows account; the file gcloud writes is in
-   a folder of its own in the temporary folder and is removed at once.
-3. By hand, as Google has no command for it: the consent screen of the type Internal and an OAuth client of the type
-   Desktop app (fill in its client ID and secret on the same page), and with the part Gmail settings the domain-wide
-   delegation (the page shows the client id and the scopes to copy).
-4. *Opnieuw controleren* after each step signs in at Google and checks the sign-in, the admin role, every API and the
-   delegation.
+1. **Google Cloud CLI on this PC.** The button installs it with winget, or you download it from
+   [Google](https://cloud.google.com/sdk/docs/install). Moss365 finds it right after the installation, without a restart.
+   Then *Aanmelden bij gcloud* signs in with an account that may create projects; gcloud uses its own client for that, as
+   the wizard of Microsoft 365 uses Graph PowerShell. When everything below works already, this step is not needed.
+2. **The Google project.** Fill in the project id (6 to 30 lowercase letters, digits and hyphens, for example
+   `moss365-contoso`). Is there already a project with the OAuth client? Then use the id of that one: the part after
+   `project=` in the address bar of the Google console. What gcloud can do becomes a plan: the project, its APIs (the
+   Admin SDK and those of the parts that are on) and, with the part Gmail settings or Google alerts, the service account
+   and its key. The key goes straight into the tenant database, encrypted with your Windows account; the file gcloud
+   writes is in a folder of its own in the temporary folder and is removed at once.
+3. **The OAuth client.** By hand, as Google has no command for it: the consent screen of the type Internal and an OAuth
+   client of the type Desktop app. Fill in its client ID and secret, and the primary domain. Google shows the secret only
+   once. When the client belongs to another project than the one of step 2, the wizard says so and offers to take over
+   that project: Google looks at the project of the client, so its APIs have to be on there.
+4. **Domain-wide delegation**, only with the part Gmail settings or Google alerts: the wizard shows the client ID and the
+   scopes to copy into the admin console.
+5. **Sign in and check.** Signs in at Google and tries the sign-in, the admin role, every API and the delegation. An API
+   that is off comes with a link to the page of Google that turns it on.
+
+Does Google show *Access blocked*? That page never comes back to Moss365, so choose *Annuleren* in the yellow bar. The
+code at the bottom of the page says why: `org_internal` (the account is not in the organisation of the project),
+`admin_policy_enforced` (a super administrator has to trust the app first, under Security, API controls, App access
+control) or `invalid_client` (the client ID or the secret is not right).
+
+*Controle van deze pc* looks at the Google side too for a tenant with Google: the Google Cloud CLI (with a button to
+install it), who is signed in to gcloud, whether the addresses of Google that the tenant needs can be reached, and whether
+the OAuth client and the key of the service account are there.
 
 ### With the script
 
@@ -86,14 +100,19 @@ base permissions of Microsoft 365; after the update to 0.42.0 Google asks the co
 | `admin.reports.audit.readonly` | The sign-in and admin logs (only read) |
 
 Licences, group settings, the alerts, the Gmail settings, the data transfer, Vault, the settings of the admin console,
-the devices and the usage are each a **part** of Google on *Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part on or off you sign in to
-Google again, with the new consent.
+the devices and the usage are each a **part** of Google on *Verbindingen* (U40, U34), off by default: its scope is asked only when the part is on. After turning a part
+on or off you sign in to Google again, with the new consent.
+
+The alerts, the Gmail settings and the computers with endpoint verification are different: Google only gives them to a
+[service account with domain-wide delegation](https://developers.google.com/workspace/admin/alertcenter/guides/auth). A
+sign-in of an administrator that asks the scope of the alerts is refused as a whole, so Moss365 never asks it there (up to
+0.49.1 it did, and with the part *Google alerts* on nobody could sign in).
 
 | Part | Scope | API |
 | --- | --- | --- |
 | Google licences | `apps.licensing` | `licensing.googleapis.com` |
 | Google group settings | `apps.groups.settings` | `groupssettings.googleapis.com` |
-| Google alerts | `apps.alerts` | `alertcenter.googleapis.com` |
+| Google alerts | `apps.alerts`, for the service account only | `alertcenter.googleapis.com` |
 | Gmail settings | `gmail.settings.basic`, `gmail.settings.sharing`, for the service account only | `gmail.googleapis.com` |
 | Google data transfer | `admin.datatransfer` | `admin.googleapis.com` |
 | Google Vault | `ediscovery`, `devstorage.read_only` | `vault.googleapis.com`, `storage-api.googleapis.com` |

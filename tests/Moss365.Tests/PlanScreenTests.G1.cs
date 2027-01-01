@@ -46,6 +46,15 @@ public sealed partial class PlanScreenTests
 
         public Task DownloadExportAsync(Moss365.Core.Google.GoogleExportFile file, Stream to, CancellationToken cancel) => to.WriteAsync(ExportContent, cancel).AsTask();
 
+        /// <summary>What the check of the project runs into, such as a sign-in that was cancelled.</summary>
+        public Exception? CheckFails { get; set; }
+
+        public Task<IReadOnlyList<GoogleCheck>> CheckAsync(CancellationToken cancel)
+            => CheckFails is { } ex ? throw ex : Task.FromResult<IReadOnlyList<GoogleCheck>>(Array.Empty<GoogleCheck>());
+
+        /// <summary>What reading the logs runs into.</summary>
+        public Exception? LogsFail { get; set; }
+
         public Task<GoogleData> ReadAsync(IProgress<string>? progress, CancellationToken cancel)
         {
             Reads++;
@@ -53,7 +62,7 @@ public sealed partial class PlanScreenTests
         }
 
         public Task<GoogleLogs> ReadLogsAsync(DateTimeOffset loginsSince, DateTimeOffset adminSince, int max, CancellationToken cancel)
-            => Task.FromResult(new GoogleLogs(
+            => LogsFail is { } ex ? throw ex : Task.FromResult(new GoogleLogs(
                 new[]
                 {
                     new SignInEvent(DateTimeOffset.Now.AddHours(-1), "g-cas", "cas.vos@test.be", "", "Google", "192.0.2.1", "", 1, "login_failure", "", Id: "q1:0"),
@@ -129,6 +138,15 @@ public sealed partial class PlanScreenTests
             Assert.Contains("Google-accounts", statistics, StringComparison.Ordinal);
             Assert.Contains("Zonder verificatie in twee stappen", statistics, StringComparison.Ordinal);
         }
+
+        // An API that is off in the project: the step of the logs says that it failed, not that it is done
+        fake.LogsFail = new HttpRequestException("De API staat uit");
+        Assert.True(s.StartLoading(LoadKind.Google));
+        Assert.True(SpinWait.SpinUntil(() => !s.TaskBusy, TestSettings.Patience));
+        var step = s.Job!.Steps.Single(x => x.Name == "Google-logboeken lokaal bewaren");
+        Assert.Equal(StepStatus.Error, step.Status);
+        Assert.Contains("De API staat uit", step.Message, StringComparison.Ordinal);
+        Assert.Equal(2, s.Data.GoogleUsers.Count);
 
         // A tenant without Google never reads it, also not with its settings
         hub.Update(hub.CurrentTenant with { Systems = TenantSystems.Both });

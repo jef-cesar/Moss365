@@ -123,6 +123,10 @@ public sealed class ConnectionSettings
     /// <summary>U42: how this tenant signs in to Microsoft 365; an own app registration unless chosen otherwise.</summary>
     public MicrosoftSignIn MicrosoftSignIn { get; set; }
 
+    /// <summary>The systems of the tenant (set by the app; nothing = AD and Microsoft 365), for the check of this PC.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Storage.TenantSystems Systems { get; set; }
+
     /// <summary>The permission parts that are on (set by the app from the organisation settings): without an app
     /// registration the sign-in itself asks for the permissions.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -421,8 +425,9 @@ public interface IGoogleConnection
 /// "high") and admin activities as audit lines.</summary>
 public sealed record GoogleLogs(IReadOnlyList<SignInEvent> Logins, IReadOnlyList<Security.AuditEvent> Admin);
 
-/// <summary>One line of the check of the Google project: what, whether it works, and what to do when not.</summary>
-public sealed record GoogleCheck(string Name, bool Ok, string? Message = null);
+/// <summary>One line of the check of the Google project: what, whether it works, what to do when not (with the page of
+/// Google for it), and whether it goes through the service account.</summary>
+public sealed record GoogleCheck(string Name, bool Ok, string? Message = null, bool ServiceAccount = false, string? Link = null);
 
 public sealed record ExchangeData(IReadOnlyList<ExoGroup> Groups, IReadOnlyList<Mailbox> Mailboxes, IReadOnlyList<MailboxPermission> Permissions,
     IReadOnlyList<MailContact>? Contacts = null);

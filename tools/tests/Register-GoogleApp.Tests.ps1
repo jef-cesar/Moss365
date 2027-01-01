@@ -48,6 +48,7 @@ Describe 'Register-GoogleApp' {
         @($global:GcloudAanroepen | Where-Object { $_ -like 'iam service-accounts keys create sleutel.json --iam-account=moss365-gmail*' -and $_ -like '*--project=moss365-contoso' }).Count | Should -Be 1
         $uit | Should -Match '1234567890'
         $uit | Should -Match 'gmail.settings.sharing'
+        $uit | Should -Match 'apps.alerts'
     }
 
     It 'uses a service account that exists already' {

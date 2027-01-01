@@ -18,7 +18,7 @@ public sealed record AuditEvent(
 public sealed record KeptSignIn(SignInEvent SignIn, IReadOnlyList<string> Reasons);
 
 /// <summary>What the last collection of the local logs did (document <see cref="LocalLogs.Document"/>).</summary>
-public sealed record LocalLogsRun(DateTimeOffset Time, int SignIns, int Audits, string? Message);
+public sealed record LocalLogsRun(DateTimeOffset Time, int SignIns, int Audits, string? Message, bool Failed = false);
 
 /// <summary>
 /// The sign-in and audit logs kept locally (R18, U19). Microsoft keeps them 7 to 30 days, depending on the licence; the

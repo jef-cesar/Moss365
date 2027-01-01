@@ -117,29 +117,20 @@ public sealed class ConnectionFactory : IConnectionFactory
             signIn = _google;
         }
 
-        // G2, part Gmail settings (U34): the service account, only with the part on and its key kept
-        Google.GmailTokens? gmail = null, devices = null;
-        if (Core.Setup.GoogleParts.IsOn(settings.GoogleParts, Core.Setup.GoogleParts.GmailSettings) && Key(settings) is { } account)
+        // The service account (U34), only with a part on that needs it and its key kept. Every part gets tokens with only its
+        // own scope, so that a missing delegation of one leaves the others
+        Google.GmailTokens? gmail = null, devices = null, alerts = null;
+        if (Core.Setup.GoogleParts.NeedsServiceAccount(settings.GoogleParts) && Key(settings) is { } account)
         {
+            Google.GmailTokens? Tokens(ref Google.GmailTokens? kept, string part, string? scope)
+                => !Core.Setup.GoogleParts.IsOn(settings.GoogleParts, part) ? null
+                    : kept is not null && kept.KeyId == account.KeyId ? kept : kept = new Google.GmailTokens(_http, account, scope: scope);
+
             lock (_lock)
             {
-                if (_gmail is null || _gmail.KeyId != account.KeyId)
-                {
-                    _gmail = new Google.GmailTokens(_http, account);
-                }
-
-                gmail = _gmail;
-
-                // G4: the same account for the computers of Google, with only that scope in its tokens
-                if (Core.Setup.GoogleParts.IsOn(settings.GoogleParts, Core.Setup.GoogleParts.Devices))
-                {
-                    if (_devices is null || _devices.KeyId != account.KeyId)
-                    {
-                        _devices = new Google.GmailTokens(_http, account, scope: Core.Setup.GoogleParts.DeviceScope);
-                    }
-
-                    devices = _devices;
-                }
+                gmail = Tokens(ref _gmail, Core.Setup.GoogleParts.GmailSettings, null);
+                devices = Tokens(ref _devices, Core.Setup.GoogleParts.Devices, Core.Setup.GoogleParts.DeviceScope);
+                alerts = Tokens(ref _alerts, Core.Setup.GoogleParts.Alerts, Core.Setup.GoogleParts.AlertScope);
             }
         }
 
@@ -147,11 +138,13 @@ public sealed class ConnectionFactory : IConnectionFactory
         {
             GmailToken = gmail is null ? null : gmail.TokenAsync,
             DeviceToken = devices is null ? null : devices.TokenAsync,
+            AlertToken = alerts is null ? null : alerts.TokenAsync,
         };
     }
 
     private Google.GmailTokens? _gmail;
     private Google.GmailTokens? _devices;
+    private Google.GmailTokens? _alerts;
 
     /// <summary>The wizard for Google (U41) with the Google Cloud CLI of this PC; never without a window.</summary>
     public Core.Setup.IGoogleSetupConnection? GoogleSetup() => _withoutWindow ? null : new Moss365.Connections.Google.GcloudSetup(Moss365.Connections.Google.GcloudSetup.ProcessAsync);

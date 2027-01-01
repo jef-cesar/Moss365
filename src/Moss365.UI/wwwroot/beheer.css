@@ -336,6 +336,24 @@ textarea.kb-invoer { font: inherit; resize: vertical; }
 .kb-stap-melding { font-size: 0.9em; color: var(--kb-zacht); }
 .kb-log-fout { color: var(--kb-rood); }
 details summary { cursor: pointer; color: var(--kb-zacht); margin: 0.4rem 0; }
+
+/* A wizard step by step: done is closed with a check mark, the step that is next is open */
+.kb-wizard { list-style: none; margin: 0.8rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.kb-wizard-stap { border: 1px solid var(--kb-lijn); border-left-width: 4px; border-radius: 8px; padding: 0.35rem 0.9rem; }
+.kb-wizard-stap > details > summary { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; color: inherit; }
+.kb-wizard-nummer { flex: none; display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 1px solid var(--kb-lijn); font-weight: 700; }
+.kb-wizard-now { border-left-color: var(--kb-accent); }
+.kb-wizard-now > details > summary .kb-wizard-nummer { background: var(--kb-accent); border-color: var(--kb-accent); color: var(--kb-accent-tekst); }
+.kb-wizard-done > details > summary .kb-wizard-nummer { color: var(--kb-accent); border-color: var(--kb-accent); }
+.kb-wizard-later > details > summary { color: var(--kb-zacht); }
+.kb-wizard-inhoud { padding: 0 0 0.6rem 2.3rem; }
+.kb-wizard-inhoud > p:first-child { margin-top: 0.3rem; }
+.kb-wizard-uitleg { margin: 0.5rem 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.kb-wizard-punten { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.kb-wizard-punten li { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr); gap: 0.4rem; overflow-wrap: anywhere; }
+.kb-wizard-punt-inorder > span:first-child { color: var(--kb-accent); font-weight: 700; }
+.kb-wizard-punt-missing > span:first-child, .kb-wizard-punt-attention > span:first-child { color: var(--kb-rood); font-weight: 700; }
+.kb-wizard-punt-unknown { color: var(--kb-zacht); }
 @keyframes kb-draai { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .kb-stap-busy .kb-stap-teken { animation: none; } .kb-balk-vulling { transition: none; } }
 
@@ -591,7 +609,7 @@ a.kb-knop { text-decoration: none; display: inline-block; }
 .kb-instellingen-nav a.active { border-left-color: var(--kb-paars); font-weight: 600; background: var(--kb-achtergrond); }
 .kb-instellingen-sub { display: flex; flex-direction: column; }
 .kb-instellingen-sub a { padding-left: 1.9rem; font-size: 0.92em; }
-@media (max-width: 900px) { .kb-instellingen { grid-template-columns: 1fr; } .kb-instellingen-nav { position: static; } }
+@media (max-width: 900px) { .kb-instellingen { grid-template-columns: minmax(0, 1fr); } .kb-instellingen-nav { position: static; } }
 
 .kb-zoek-achtergrond { position: fixed; inset: 0; background: rgba(20, 18, 28, 0.45); z-index: 20; }
 .kb-zoek { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(40rem, 92vw); z-index: 21; background: var(--kb-vlak);

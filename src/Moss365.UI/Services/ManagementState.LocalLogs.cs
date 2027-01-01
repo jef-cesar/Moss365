@@ -41,6 +41,7 @@ public sealed partial class ManagementState
         string? message = null;
         var signIns = 0;
         var audits = 0;
+        var failed = false;
         try
         {
             var read = await google.ReadLogsAsync(LocalLogs.Since(Database.LastLocal(LocalLogs.GoogleSignInKind), now),
@@ -53,17 +54,26 @@ public sealed partial class ManagementState
             // The alerts only with their part (U40)
             if (Core.Setup.GoogleParts.IsOn(Config.PermissionParts, Core.Setup.GoogleParts.Alerts))
             {
-                audits += Database.KeepAudits(await google.ReadAlertsAsync(LocalLogs.Since(Database.LastLocal(LocalLogs.GoogleAlertKind), now), LocalLogs.MaxPerRun, cancel),
-                    LocalLogs.GoogleAlertKind);
+                try
+                {
+                    audits += Database.KeepAudits(await google.ReadAlertsAsync(LocalLogs.Since(Database.LastLocal(LocalLogs.GoogleAlertKind), now), LocalLogs.MaxPerRun, cancel),
+                        LocalLogs.GoogleAlertKind);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // No service account or no delegation yet, or that API is off: the logs themselves are read
+                    message = Texts.T.Format("local-logs.google.alerts-failed", ex.Message);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
         {
             // The connection's own error (no right, API off): the read of Google itself stays
             message = Texts.T.Format("local-logs.google.failed", ex.Message);
+            failed = true;
         }
 
-        var run = new LocalLogsRun(now, signIns, audits, message);
+        var run = new LocalLogsRun(now, signIns, audits, message, failed);
         Database.SaveDocument(LocalLogs.GoogleDocument, JsonSerializer.Serialize(run, LocalLogsJson));
         Log.Information("Lokale logboeken Google: {Aanmeldingen} aanmeldingen en {Audit} beheerregels bewaard", signIns, audits);
         progress?.Report(run.Message ?? Texts.T.Format("local-logs.kept", signIns, audits));
