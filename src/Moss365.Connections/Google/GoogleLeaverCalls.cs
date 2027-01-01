@@ -201,7 +201,7 @@ public sealed partial class GoogleConnection
         using var answer = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
         if (!answer.IsSuccessStatusCode)
         {
-            throw new GoogleError(answer.StatusCode, Message(answer.StatusCode, await answer.Content.ReadAsStringAsync(cancel)));
+            throw Error(answer.StatusCode, request.RequestUri!.ToString(), await answer.Content.ReadAsStringAsync(cancel));
         }
 
         await using var content = await answer.Content.ReadAsStreamAsync(cancel);

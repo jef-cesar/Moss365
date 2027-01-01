@@ -15,7 +15,7 @@
         var leftAlone = DeviceCleanup.LeftAlone(entra, Now);
         @if (!State.EntraCleanupOn)
         {
-            <p class="kb-zacht">@T["device.cleanup.part-off"] <a href="inrichten">@T["menu.inrichten"]</a></p>
+            <p class="kb-zacht">@T["device.cleanup.part-off"] <a href="inrichten?systeem=microsoft365">@T["menu.inrichten"]</a></p>
         }
 
         <h3>@T.Format("device.cleanup.to-disable", toDisable.Count)</h3>

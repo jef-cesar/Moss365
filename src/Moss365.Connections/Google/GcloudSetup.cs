@@ -26,7 +26,7 @@ public sealed class GcloudSetup(Func<IReadOnlyList<string>, TimeSpan, Cancellati
 
     public TargetSystem TargetSystem => TargetSystem.Google;
 
-    public async Task<GcloudState> ReadAsync(string projectId, CancellationToken cancel)
+    public async Task<GcloudState> ReadAsync(string projectId, string clientId, CancellationToken cancel)
     {
         GcloudRun version;
         try
@@ -40,26 +40,64 @@ public sealed class GcloudSetup(Func<IReadOnlyList<string>, TimeSpan, Cancellati
 
         if (version.Exit != 0)
         {
-            return new GcloudState(false, null, null, null, null);
+            return new GcloudState(true, null, null, null, null, Message(version));
         }
 
+        var number = Version(version.Output);
         var account = Lines((await RunAsync(cancel, Short, "auth", "list", "--filter=status:ACTIVE", "--format=value(account)")).Output).FirstOrDefault();
-        if (account is null || !GoogleSetup.ValidProjectId(projectId))
+        if (account is null)
         {
-            return new GcloudState(true, account, null, null, null);
+            return new GcloudState(true, null, null, null, null) { Version = number };
         }
 
-        var project = await RunAsync(cancel, Short, "projects", "describe", projectId, "--format=value(projectId)");
+        if (!GoogleSetup.ValidProjectId(projectId))
+        {
+            return new GcloudState(true, account, null, null, null) { Version = number, ClientProjectId = await ClientProjectAsync(clientId, null, cancel) };
+        }
+
+        var project = await RunAsync(cancel, Short, "projects", "describe", projectId, "--format=value(projectNumber)");
+        var projectNumber = project.Exit == 0 ? Lines(project.Output).FirstOrDefault() : null;
+        var clientProject = await ClientProjectAsync(clientId, projectNumber, cancel);
         if (project.Exit != 0)
         {
             // Not there, or not visible for this account: creating it says which
-            return new GcloudState(true, account, false, null, null, Denied(project) ? Texts.T["google-setup.project.denied"] : null);
+            return new GcloudState(true, account, false, null, null, Denied(project) ? Texts.T["google-setup.project.denied"] : null) { Version = number, ClientProjectId = clientProject };
         }
 
         var services = await RunAsync(cancel, Short, "services", "list", "--enabled", $"--project={projectId}", "--format=value(config.name)");
         var sa = await RunAsync(cancel, Short, "iam", "service-accounts", "describe", GoogleSetup.ServiceAccountEmail(projectId), $"--project={projectId}", "--format=value(oauth2ClientId)");
         return new GcloudState(true, account, true, services.Exit == 0 ? Lines(services.Output) : null,
-            sa.Exit == 0 ? Lines(sa.Output).FirstOrDefault() : null, services.Exit == 0 ? null : Message(services));
+            sa.Exit == 0 ? Lines(sa.Output).FirstOrDefault() : null, services.Exit == 0 ? null : Message(services))
+        {
+            Version = number, ProjectNumber = projectNumber, ClientProjectId = clientProject,
+        };
+    }
+
+    /// <summary>The project the OAuth client belongs to, when that is another one than the project of the wizard (the client
+    /// id starts with the number of its project); null when it is the same one or not visible.</summary>
+    private async Task<string?> ClientProjectAsync(string clientId, string? projectNumber, CancellationToken cancel)
+    {
+        if (GoogleSetup.ProjectNumberOf(clientId) is not { } number || number == projectNumber)
+        {
+            return null;
+        }
+
+        var found = await RunAsync(cancel, Short, "projects", "describe", number, "--format=value(projectId)");
+        return found.Exit == 0 && Lines(found.Output).FirstOrDefault() is { } id && GoogleSetup.ValidProjectId(id) ? id : null;
+    }
+
+    /// <summary>The version of the Google Cloud CLI in the answer of "gcloud version".</summary>
+    private static string? Version(string output)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(output);
+            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && json.RootElement.TryGetProperty("Google Cloud SDK", out var v) ? v.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task<string?> SignInAsync(CancellationToken cancel)
@@ -180,9 +218,12 @@ public sealed class GcloudSetup(Func<IReadOnlyList<string>, TimeSpan, Cancellati
         => text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
 
     /// <summary>Runs gcloud of this PC (gcloud.cmd on Windows), without a window, at most the given time.</summary>
-    public static async Task<GcloudRun> ProcessAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancel)
+    public static Task<GcloudRun> ProcessAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancel)
+        => ProcessAsync(GcloudLocator.Find() ?? throw new FileNotFoundException(GcloudLocator.FileName), arguments, timeout, cancel);
+
+    internal static async Task<GcloudRun> ProcessAsync(string gcloud, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancel)
     {
-        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "gcloud.cmd" : "gcloud")
+        var start = new ProcessStartInfo(gcloud)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,

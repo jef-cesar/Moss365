@@ -134,15 +134,9 @@
     <fieldset class="kb-kaart" id="google-onderdelen">
         <legend>@T["connections.google.parts"]</legend>
         <p class="kb-zacht">@T["connections.google.parts.help"]</p>
-        @foreach (var part in Moss365.Core.Setup.GoogleParts.All)
-        {
-            var key = part.Key;
-            <label><input type="checkbox" checked="@Moss365.Core.Setup.GoogleParts.IsOn(State.Config.PermissionParts, key)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric)"
-                          @onchange="e => State.SetPermissionPart(key, e.Value is true)" aria-label="@part.Name" /> @part.Name <span class="kb-zacht">(@ScopesOf(part))</span></label>
-            <p class="kb-zacht">@part.Explanation</p>
-        }
+        <GooglePartsChoice />
     </fieldset>
-    @if (Moss365.Core.Setup.GoogleParts.IsOn(State.Config.PermissionParts, Moss365.Core.Setup.GoogleParts.GmailSettings))
+    @if (Moss365.Core.Setup.GoogleParts.NeedsServiceAccount(State.Config.PermissionParts))
     {
         <div class="kb-kaart" id="gmail-serviceaccount">
             <h3>@T["connections.gmail.title"]</h3>
@@ -181,7 +175,7 @@
         <ul class="kb-lijst" id="google-controle">
             @foreach (var c in checks)
             {
-                <li class="@(c.Ok ? "kb-ok" : "kb-waarschuwing")">@(c.Ok ? "✓" : "✗") @c.Name@if (c.Message is { Length: > 0 } m) { <span class="kb-zacht"> - @m</span> }</li>
+                <li class="@(c.Ok ? "kb-ok" : "kb-waarschuwing")">@(c.Ok ? "✓" : "✗") @c.Name@if (c.Message is { Length: > 0 } m) { <span class="kb-zacht"> - @m</span> } @if (c.Link is { } link) { <a href="@link" target="_blank" rel="noopener">@T["google-setup.open-page"]</a> }</li>
             }
         </ul>
     }
@@ -262,9 +256,6 @@
 
     // With the part Google devices the service account needs one more scope (G4)
     private string GmailScopes => string.Join(",", Moss365.Core.Setup.GoogleParts.DelegationScopes(State.GoogleParts));
-
-    private string ScopesOf(Moss365.Core.Setup.GooglePart part)
-        => part.Scopes.Count > 0 ? string.Join(", ", part.Scopes.Select(s => s[(s.LastIndexOf('/') + 1)..])) : T["connections.gmail.through-service-account"];
 
     private async Task LoadGmailKey(InputFileChangeEventArgs e)
     {

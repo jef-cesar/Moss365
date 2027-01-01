@@ -384,6 +384,7 @@ public sealed partial class ManagementState
         // Always a copy: the Google parts come from the organisation settings
         _ => new ConnectionSettings
         {
+            Systems = Systems,
             AdServer = HasAd ? Settings.AdServer : string.Empty,
             AdUser = HasAd ? Settings.AdUser : string.Empty,
             TenantId = HasMicrosoft365 ? Settings.TenantId : string.Empty,

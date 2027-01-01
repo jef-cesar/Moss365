@@ -8,9 +8,40 @@ using Moss365.Core.Localization;
 namespace Moss365.Connections.Google;
 
 /// <summary>An error of a Google API: the status and Google's message (never the request or the token).</summary>
-public sealed class GoogleError(HttpStatusCode status, string message) : Exception(message)
+public sealed class GoogleError(HttpStatusCode status, string message, ApiOff? off = null) : Exception(message)
 {
     public HttpStatusCode Status { get; } = status;
+
+    /// <summary>The API is not turned on in the project of the OAuth client, or null.</summary>
+    public ApiOff? Off { get; } = off;
+}
+
+/// <summary>An API that is off: which one, in which project (its number or id), and where to turn it on.</summary>
+public sealed partial record ApiOff(string Api, string Project)
+{
+    // Only these characters go from the answer of Google into the link
+    [System.Text.RegularExpressions.GeneratedRegex(@"project[s/= ]+([a-z0-9][a-z0-9-]{4,29})", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex InProject();
+
+    public string Link => $"https://console.developers.google.com/apis/api/{Api}/overview{(Project.Length > 0 ? "?project=" + Project : string.Empty)}";
+
+    /// <summary>Whether the answer says that the API is off. Google names the service by its host, except for two.</summary>
+    public static ApiOff? In(string url, string text)
+    {
+        if (!text.Contains("has not been used in project", StringComparison.OrdinalIgnoreCase) && !text.Contains("SERVICE_DISABLED", StringComparison.Ordinal)
+            && !text.Contains("accessNotConfigured", StringComparison.OrdinalIgnoreCase) && !text.Contains("it is disabled", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var api = new Uri(url).Host switch
+        {
+            "www.googleapis.com" => "groupssettings.googleapis.com",
+            "storage.googleapis.com" => "storage-api.googleapis.com",
+            var host => host,
+        };
+        return new ApiOff(api, InProject().Match(text) is { Success: true } m ? m.Groups[1].Value : string.Empty);
+    }
 }
 
 /// <summary>
@@ -74,11 +105,6 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             probes.Add((Texts.T["google.read.licences"], $"{Licensing}/product/Google-Apps/users?customerId={Uri.EscapeDataString(_domain)}&maxResults=1", "licensing.googleapis.com"));
         }
 
-        if (PartOn(Core.Setup.GoogleParts.Alerts))
-        {
-            probes.Add((Texts.T["google.read.alerts"], $"{AlertCenter}/alerts?pageSize=1", "alertcenter.googleapis.com"));
-        }
-
         if (PartOn(Core.Setup.GoogleParts.DataTransfer))
         {
             probes.Add((Texts.T["setup.part.google-data-transfer"], $"{DataTransfer}/applications?maxResults=1", "admin.googleapis.com"));
@@ -114,53 +140,55 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
             }
             catch (GoogleError ex)
             {
-                checks.Add(new GoogleCheck(name, false, Advice(ex, api)));
+                checks.Add(new GoogleCheck(name, false, Advice(ex, api), Link: ex.Off?.Link));
             }
         }
 
-        // G2, part Gmail settings: the service account on behalf of the administrator who signed in
-        if (PartOn(Core.Setup.GoogleParts.GmailSettings))
+        // Through the service account, on behalf of the administrator who signed in: the Gmail settings (G2), the computers
+        // with endpoint verification (G4) and the alerts, each with its own scope in the domain-wide delegation
+        async Task ServiceAccountAsync(string name, Func<string, CancellationToken, Task<string>>? tokens, Func<string, string> url, string api)
         {
-            var name = Texts.T["gmail.check"];
-            if (GmailToken is not { } tokens)
+            if (tokens is null)
             {
-                checks.Add(new GoogleCheck(name, false, Texts.T["gmail.no-service-account"]));
+                checks.Add(new GoogleCheck(name, false, Texts.T["gmail.no-service-account"], ServiceAccount: true));
+                return;
             }
-            else if (SignedInAs is { Length: > 0 } admin)
-            {
-                try
-                {
-                    await SendAsync(HttpMethod.Get, $"{Gmail}/{Key(admin)}/settings/autoForwarding", null, cancel, c => tokens(admin, c));
-                    checks.Add(new GoogleCheck(name, true));
-                }
-                catch (GoogleError ex)
-                {
-                    checks.Add(new GoogleCheck(name, false, Advice(ex, "gmail.googleapis.com")));
-                }
-                catch (InvalidOperationException ex)
-                {
-                    checks.Add(new GoogleCheck(name, false, ex.Message));
-                }
-            }
-        }
 
-        // G4, part Google devices: the computers with endpoint verification, through the same service account
-        if (PartOn(Core.Setup.GoogleParts.Devices) && DeviceToken is { } deviceTokens && SignedInAs is { Length: > 0 } onBehalfOf)
-        {
-            var name = Texts.T["google.read.computers"];
+            if (SignedInAs is not { Length: > 0 } admin)
+            {
+                return;
+            }
+
             try
             {
-                await SendAsync(HttpMethod.Get, $"{CloudIdentity}/devices?customer={Uri.EscapeDataString("customers/my_customer")}&view=USER_ASSIGNED_DEVICES&pageSize=1", null, cancel, c => deviceTokens(onBehalfOf, c));
-                checks.Add(new GoogleCheck(name, true));
+                await SendAsync(HttpMethod.Get, url(admin), null, cancel, c => tokens(admin, c));
+                checks.Add(new GoogleCheck(name, true, ServiceAccount: true));
             }
             catch (GoogleError ex)
             {
-                checks.Add(new GoogleCheck(name, false, Advice(ex, "cloudidentity.googleapis.com")));
+                checks.Add(new GoogleCheck(name, false, Advice(ex, api), ServiceAccount: true, Link: ex.Off?.Link));
             }
             catch (InvalidOperationException ex)
             {
-                checks.Add(new GoogleCheck(name, false, ex.Message));
+                checks.Add(new GoogleCheck(name, false, ex.Message, ServiceAccount: true));
             }
+        }
+
+        if (PartOn(Core.Setup.GoogleParts.GmailSettings))
+        {
+            await ServiceAccountAsync(Texts.T["gmail.check"], GmailToken, admin => $"{Gmail}/{Key(admin)}/settings/autoForwarding", "gmail.googleapis.com");
+        }
+
+        if (PartOn(Core.Setup.GoogleParts.Alerts))
+        {
+            await ServiceAccountAsync(Texts.T["google.read.alerts"], AlertToken, _ => $"{AlertCenter}/alerts?pageSize=1", "alertcenter.googleapis.com");
+        }
+
+        // The phones and ChromeOS also work without the service account, so without one this is not a fault
+        if (PartOn(Core.Setup.GoogleParts.Devices) && DeviceToken is not null)
+        {
+            await ServiceAccountAsync(Texts.T["google.read.computers"], DeviceToken,
+                _ => $"{CloudIdentity}/devices?customer={Uri.EscapeDataString("customers/my_customer")}&view=USER_ASSIGNED_DEVICES&pageSize=1", "cloudidentity.googleapis.com");
         }
 
         return checks;
@@ -171,8 +199,7 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
     internal static string Advice(GoogleError ex, string api)
     {
         var m = ex.Message;
-        if (m.Contains("has not been used in project", StringComparison.OrdinalIgnoreCase) || m.Contains("is disabled", StringComparison.OrdinalIgnoreCase)
-            || m.Contains("SERVICE_DISABLED", StringComparison.Ordinal) || m.Contains("accessNotConfigured", StringComparison.OrdinalIgnoreCase))
+        if (ex.Off is not null)
         {
             return Texts.T.Format("google.check.api-off", api);
         }
@@ -313,11 +340,23 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
         AllowExternalMembers = S(s, "allowExternalMembers") is { Length: > 0 } x ? string.Equals(x, "true", StringComparison.OrdinalIgnoreCase) : null,
     };
 
+    /// <summary>Tokens of the service account for the alerts, on behalf of an administrator: Google does not give them to a
+    /// sign-in.</summary>
+    internal Func<string, CancellationToken, Task<string>>? AlertToken { get; init; }
+
     public async Task<IReadOnlyList<Core.Security.AuditEvent>> ReadAlertsAsync(DateTimeOffset since, int max, CancellationToken cancel)
     {
+        if (AlertToken is not { } tokens)
+        {
+            throw new InvalidOperationException(Texts.T["google.alerts.no-service-account"]);
+        }
+
+        // Who signed in is known only after the sign-in
+        await _token(cancel);
+        var admin = SignedInAs is { Length: > 0 } who ? who : throw new InvalidOperationException(Texts.T["google.sign-in-needed"]);
         var at = since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
         var filter = Uri.EscapeDataString($"createTime >= \"{at}\"");
-        return (await AllAsync($"{AlertCenter}/alerts?pageSize=100&filter={filter}", "alerts", cancel, max)).Select(ToAlert).ToList();
+        return (await AllAsync($"{AlertCenter}/alerts?pageSize=100&filter={filter}", "alerts", cancel, max, c => tokens(admin, c))).Select(ToAlert).ToList();
     }
 
     /// <summary>An alert as an audit line: the type, the severity, the source, the address it is about, the status.</summary>
@@ -432,11 +471,18 @@ public sealed partial class GoogleConnection : IGoogleConnection, IExecutor
                 continue;
             }
 
-            throw new GoogleError(answer.StatusCode, Message(answer.StatusCode, text));
+            throw Error(answer.StatusCode, url, text);
         }
     }
 
-    /// <summary>Google's message, with a hint for the usual cause (403: not an administrator, or the API is off).</summary>
+    /// <summary>The error of an answer: an API that is off in a sentence with the page to turn it on, else Google's own
+    /// message.</summary>
+    internal static GoogleError Error(HttpStatusCode status, string url, string text)
+        => ApiOff.In(url, text) is { } off
+            ? new GoogleError(status, Texts.T.Format("google.api-off", off.Api, off.Project.Length > 0 ? off.Project : "?", off.Link), off)
+            : new GoogleError(status, Message(status, text));
+
+    /// <summary>Google's message, with a hint for the usual cause (403: not an administrator).</summary>
     internal static string Message(HttpStatusCode status, string text)
     {
         string? message = null;

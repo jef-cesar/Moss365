@@ -149,6 +149,11 @@ public sealed partial class ManagementState
         {
             return await google.CheckAsync(cancel);
         }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            // Cancelled in the bar of the sign-in, for example because Google showed an error page: that page never comes back
+            return new[] { new GoogleCheck(Texts.T["google.check.sign-in"], false, Texts.T["google.sign-in-cancelled"]) };
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new[] { new GoogleCheck(Texts.T["google.check.sign-in"], false, ex.Message) };
@@ -328,7 +333,11 @@ public sealed partial class ManagementState
                 steps.Add(new(Texts.T["local-logs.google.step"], "Google", async (p, ct) =>
                 {
                     var google = _factory.Google(EffectiveSettings) ?? throw new InvalidOperationException(Texts.T["google.not-available"]);
-                    await CollectGoogleLogsAsync(google, p, ct);
+                    if (await CollectGoogleLogsAsync(google, p, ct) is { Failed: true, Message: { } failed })
+                    {
+                        // The logs could not be read: the step did not work, and says so
+                        throw new InvalidOperationException(failed);
+                    }
                 }));
             }
         }

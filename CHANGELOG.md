@@ -2,6 +2,22 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.50.0
+
+- **Setting up Google is now five clear steps** (*Tenant inrichten*, *Google Workspace*): what is done gets a check mark and
+  the step that is next is open. A tenant with both systems first chooses between Microsoft 365 and Google Workspace.
+  - The Google Cloud CLI is found right after you install it, without a restart, and the wizard can install it for you.
+  - Is the OAuth client in another Google project than the one you filled in? The wizard says so and takes over the right
+    project with one button. Before, the APIs were turned on in the wrong project.
+  - Moss365 explains what to do when Google shows *Toegang geblokkeerd*, and a sign-in you cancel is a message, no error.
+- **Fixed: with the part *Google-meldingen* on, nobody could sign in to Google** (*invalid_scope*). Google gives the alerts
+  only to a service account, so they now go through it, as the Gmail settings do. Is that part on for you? Then add the
+  extra scope to the domain-wide delegation; the wizard shows what to copy.
+- **An API that is off says which one and where to turn it on**, in one sentence with a link, instead of the English text of
+  Google. When the logs of Google cannot be read, that step of loading now says that it failed.
+- ***Controle van deze pc* checks Google too**: the Google Cloud CLI (and installs it), whether the addresses of Google can
+  be reached, the OAuth client and the key of the service account. It only looks at the systems this tenant has.
+
 ## 0.49.1
 
 - **Fixed: screens that did not fit.** On *Verbindingen* and *Tenants* the systems to choose from stood partly outside their

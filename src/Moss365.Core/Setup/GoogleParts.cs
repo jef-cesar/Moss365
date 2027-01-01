@@ -16,6 +16,9 @@ public static class GoogleParts
 {
     public const string Licences = "google-licences";
     public const string GroupSettings = "google-group-settings";
+
+    /// <summary>The alerts of the Alert Center. Google refuses a sign-in of an administrator that asks for their scope, and
+    /// with it the whole sign-in ("Some requested scopes cannot be shown"): only the service account may ask for it.</summary>
     public const string Alerts = "google-alerts";
 
     /// <summary>Gmail settings of someone else (U34): forwarding, automatic reply, delegation, filters, signature. Google
@@ -67,17 +70,41 @@ public static class GoogleParts
     /// domain-wide delegation, on behalf of an administrator.</summary>
     public const string DeviceScope = Auth + "cloud-identity.devices.readonly";
 
-    /// <summary>What the domain-wide delegation of the service account needs: the Gmail scopes, and with the part Google
-    /// devices its scope.</summary>
+    /// <summary>The scope of the alerts: as <see cref="DeviceScope"/>, only for the service account.</summary>
+    public const string AlertScope = Auth + "apps.alerts";
+
+    /// <summary>A part that is on works only through the service account (the devices also work without it, except the
+    /// computers).</summary>
+    public static bool NeedsServiceAccount(IEnumerable<string>? on) => IsOn(on, GmailSettings) || IsOn(on, Alerts);
+
+    /// <summary>What the domain-wide delegation of the service account needs: only the scopes of the parts that are on.</summary>
     public static IReadOnlyList<string> DelegationScopes(IEnumerable<string>? on)
-        => IsOn(on, Devices) ? GmailScopes.Append(DeviceScope).ToList() : GmailScopes;
+    {
+        var scopes = new List<string>();
+        if (IsOn(on, GmailSettings))
+        {
+            scopes.AddRange(GmailScopes);
+        }
+
+        if (IsOn(on, Alerts))
+        {
+            scopes.Add(AlertScope);
+        }
+
+        if (IsOn(on, Devices))
+        {
+            scopes.Add(DeviceScope);
+        }
+
+        return scopes;
+    }
 
     public static IReadOnlyList<GooglePart> All { get; } = new GooglePart[]
     {
         new(Licences, new[] { Auth + "apps.licensing" }, "licensing.googleapis.com"),
         new(GroupSettings, new[] { Auth + "apps.groups.settings" }, "groupssettings.googleapis.com"),
-        new(Alerts, new[] { Auth + "apps.alerts" }, "alertcenter.googleapis.com"),
-        // The scopes of this part go to the service account, never to the sign-in of the administrator
+        // The scopes of these two parts go to the service account, never to the sign-in of the administrator
+        new(Alerts, Array.Empty<string>(), "alertcenter.googleapis.com"),
         new(GmailSettings, Array.Empty<string>(), "gmail.googleapis.com"),
         new(DataTransfer, new[] { Auth + "admin.datatransfer" }, "admin.googleapis.com"),
         // Vault makes the export, Cloud Storage only gives its files

@@ -174,7 +174,7 @@ public enum SetupStatus
 }
 
 /// <summary>One line of the overview: what the wizard checked and what it found.</summary>
-public sealed record SetupItem(string Step, string Name, SetupStatus Status, string Explanation);
+public sealed record SetupItem(string Step, string Name, SetupStatus Status, string Explanation, string? Link = null);
 
 /// <summary>What is in order, what is missing, and the plan that fixes what is missing.</summary>
 public sealed record SetupAssessment(IReadOnlyList<SetupItem> Items, IReadOnlyList<Change> Plan, string? ClientId)

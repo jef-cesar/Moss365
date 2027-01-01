@@ -24,12 +24,15 @@ public sealed partial class ManagementState
     public GoogleSetupInput GoogleSetupInput => new(
         Settings.GoogleProjectId, GoogleCloud, Settings.GoogleDomain.Trim().Length > 0,
         Settings.GoogleClientId.Trim().Length > 0 && Settings.GoogleClientSecret.Trim().Length > 0,
-        GoogleParts, GmailKey, GoogleSetupChecks);
+        GoogleParts, GmailKey, GoogleSetupChecks, Settings.GoogleClientId.Trim());
 
     public SetupAssessment? GoogleSetupAssessment => HasGoogle ? GoogleSetup.Assess(GoogleSetupInput) : null;
 
-    /// <summary>Reads the project with gcloud and, with the OAuth client filled in, checks the project (signing in at
-    /// Google); returns what went wrong, or null.</summary>
+    /// <summary>The steps of the wizard with what is done, what is next and what comes later.</summary>
+    public IReadOnlyList<GoogleSetupStep> GoogleSetupSteps => HasGoogle ? GoogleSetup.Steps(GoogleSetupInput) : Array.Empty<GoogleSetupStep>();
+
+    /// <summary>Reads gcloud and the project (never a sign-in at Google: that is the last step); returns what went wrong, or
+    /// null.</summary>
     public async Task<string?> ReadGoogleSetupAsync(IProgress<string>? progress = null, CancellationToken cancel = default)
     {
         if (IsHistoric || _factory?.GoogleSetup() is not { } gcloud)
@@ -40,13 +43,7 @@ public sealed partial class ManagementState
         try
         {
             progress?.Report(Texts.T["google-setup.reading"]);
-            GoogleCloud = await gcloud.ReadAsync(Settings.GoogleProjectId.Trim(), cancel);
-            if (EffectiveSettings.GoogleFilled)
-            {
-                progress?.Report(Texts.T["google-setup.checking"]);
-                GoogleSetupChecks = await CheckGoogleAsync(cancel);
-            }
-
+            GoogleCloud = await gcloud.ReadAsync(Settings.GoogleProjectId.Trim(), Settings.GoogleClientId.Trim(), cancel);
             Log.Information("Wizard Google: gelezen ({Items} punten)", GoogleSetupAssessment?.Items.Count ?? 0);
             Changed?.Invoke();
             return null;
@@ -56,6 +53,29 @@ public sealed partial class ManagementState
             Log.Warning("Wizard Google: lezen mislukt ({Soort})", ex.GetType().Name);
             return ex.Message;
         }
+    }
+
+    /// <summary>The last step: signs in at Google in the browser and tries every API the tenant uses.</summary>
+    public async Task CheckGoogleSetupAsync(IProgress<string>? progress = null, CancellationToken cancel = default)
+    {
+        progress?.Report(Texts.T["google-setup.checking"]);
+        GoogleSetupChecks = await CheckGoogleAsync(cancel);
+        Log.Information("Wizard Google: gecontroleerd ({Goed} van {Aantal} in orde)", GoogleSetupChecks.Count(c => c.Ok), GoogleSetupChecks.Count);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Takes the project the OAuth client belongs to, and reads again.</summary>
+    public async Task<string?> UseProjectOfClientAsync(CancellationToken cancel = default)
+    {
+        if (IsHistoric || GoogleCloud?.ClientProjectId is not { } id)
+        {
+            return null;
+        }
+
+        Settings.GoogleProjectId = id;
+        SaveSettings();
+        GoogleSetupChecks = null;
+        return await ReadGoogleSetupAsync(null, cancel);
     }
 
     /// <summary>Signs in to gcloud in the browser; returns what went wrong, or null.</summary>
@@ -118,7 +138,6 @@ public sealed partial class ManagementState
         {
             if (w.Secret is { Length: > 0 } key && results.Any(r => r.ChangeId == w.Id && r.Status == ResultStatus.Succeeded))
             {
-                SetPermissionPart(Core.Setup.GoogleParts.GmailSettings, true);
                 if (SaveGmailKey(key) is { } error)
                 {
                     Log.Warning("Wizard Google: sleutel niet bewaard");
@@ -129,6 +148,8 @@ public sealed partial class ManagementState
             w.Secret = null;
         }
 
+        // What changed in the project counts from the next check on
+        GoogleSetupChecks = null;
         await ReadGoogleSetupAsync(progress, cancel);
         return results;
     }

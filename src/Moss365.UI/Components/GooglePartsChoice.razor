@@ -1,0 +1,26 @@
+@using Moss365.Core.Setup
+@using Moss365.Core.Permissions
+@* The parts of Google Workspace with a scope of their own (U40), on Verbindingen and in the wizard for Google *@
+@inject ManagementState State
+
+@foreach (var part in GoogleParts.All)
+{
+    var key = part.Key;
+    <label><input type="checkbox" checked="@GoogleParts.IsOn(State.Config.PermissionParts, key)" disabled="@(!State.Can(Permission.Settings) || State.IsHistoric)"
+                  @onchange="e => Set(key, e.Value is true)" aria-label="@part.Name" /> @part.Name <span class="kb-zacht">(@ScopesOf(part))</span></label>
+    <p class="kb-zacht">@part.Explanation</p>
+}
+
+@code {
+    /// <summary>After a part was turned on or off.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task Set(string part, bool on)
+    {
+        State.SetPermissionPart(part, on);
+        await Changed.InvokeAsync();
+    }
+
+    private static string ScopesOf(GooglePart part)
+        => part.Scopes.Count > 0 ? string.Join(", ", part.Scopes.Select(s => s[(s.LastIndexOf('/') + 1)..])) : T["connections.gmail.through-service-account"];
+}

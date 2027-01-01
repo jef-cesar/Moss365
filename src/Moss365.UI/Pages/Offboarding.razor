@@ -72,7 +72,7 @@
         @if (person.Google is not null && MailPlatform == Platform.Gmail && !PartOn(Moss365.Core.Setup.GoogleParts.Vault)) { <p class="kb-zacht">@T["google.export.part-off"]</p> }
         @if (InExchange && !State.MailboxExportOn)
         {
-            <p class="kb-zacht">@T["mailbox-export.part-off"] <a href="inrichten">@T["menu.inrichten"]</a></p>
+            <p class="kb-zacht">@T["mailbox-export.part-off"] <a href="inrichten?systeem=microsoft365">@T["menu.inrichten"]</a></p>
         }
         else if (InExchange && options.ExportMailbox)
         {

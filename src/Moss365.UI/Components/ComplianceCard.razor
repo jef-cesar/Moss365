@@ -93,7 +93,7 @@
         <p class="kb-zacht">@T["compliance.templates.help"]</p>
         @if (!State.CompliancePoliciesOn)
         {
-            <p class="kb-zacht">@T["compliance.template.part-off"] <a href="inrichten">@T["menu.inrichten"]</a></p>
+            <p class="kb-zacht">@T["compliance.template.part-off"] <a href="inrichten?systeem=microsoft365">@T["menu.inrichten"]</a></p>
         }
         else if (State.Can(Permission.Manage) && !State.IsHistoric)
         {
