@@ -24,96 +24,98 @@ else
         <div class="kb-melding">@m</div>
     }
 
-    <table class="kb-tabel">
-        <thead><tr><th>@T["variables-editor.name"]</th><th>@T["tenants.colour"]</th><th>@T["devices.systems"]</th><th>@T["set-up-tenant.tenant-id"]</th><th>@T["tenants.folder"]</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var t in hub.Tenants)
-            {
-                var current = t.Id == State.Tenant.Id;
-                <tr>
-                    <td>
-                        @if (editing == t.Id)
-                        {
-                            <input class="kb-invoer" @bind="editName" aria-label="@T["variables-editor.name"]" />
-                        }
-                        else
-                        {
-                            <strong style="color: @t.Colour">@t.Name</strong> @if (current) { <span class="kb-label">@T["tenants.open"]</span> }
-                        }
-                    </td>
-                    <td>
-                        @if (editing == t.Id)
-                        {
-                            @foreach (var c in TenantColours.All)
-                            {
-                                <button class="kb-tenant-staal" style="--kb-tenant: @c" aria-pressed="@(c == editColour)" aria-label="Kleur @c" @onclick="() => editColour = c"></button>
-                            }
-                        }
-                        else
-                        {
-                            <span class="kb-tenant-staal" style="--kb-tenant: @t.Colour"></span>
-                        }
-                    </td>
-                    <td>
-                        @if (editing == t.Id)
-                        {
-                            <SystemsChoice @bind-Value="editSystems" />
-                        }
-                        else
-                        {
-                            @SystemsText(t.Systems)
-                        }
-                    </td>
-                    <td><code>@(t.TenantId ?? T["code.tenants.not-known-yet"])</code></td>
-                    <td class="kb-zacht"><code>@T.Format("tenants.tenants-0", t.Id)</code></td>
-                    <td>
-                        <span class="kb-filters">
+    <div class="kb-schuif-opzij">
+        <table class="kb-tabel">
+            <thead><tr><th>@T["variables-editor.name"]</th><th>@T["tenants.colour"]</th><th>@T["devices.systems"]</th><th>@T["set-up-tenant.tenant-id"]</th><th>@T["tenants.folder"]</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var t in hub.Tenants)
+                {
+                    var current = t.Id == State.Tenant.Id;
+                    <tr>
+                        <td>
                             @if (editing == t.Id)
                             {
-                                <button class="kb-knop kb-klein kb-primair" @onclick="() => Save(hub, t)">@T["action.save"]</button>
-                                <button class="kb-knop kb-klein" @onclick="() => editing = null">@T["action.cancel"]</button>
+                                <input class="kb-invoer" @bind="editName" aria-label="@T["variables-editor.name"]" />
                             }
                             else
                             {
-                                @if (!current)
+                                <strong style="color: @t.Colour">@t.Name</strong> @if (current) { <span class="kb-label">@T["tenants.open"]</span> }
+                            }
+                        </td>
+                        <td>
+                            @if (editing == t.Id)
+                            {
+                                @foreach (var c in TenantColours.All)
                                 {
-                                    <button class="kb-knop kb-klein kb-primair" @onclick="() => Open(hub, t)">@T["script-result.open"]</button>
+                                    <button class="kb-tenant-staal" style="--kb-tenant: @c" aria-pressed="@(c == editColour)" aria-label="Kleur @c" @onclick="() => editColour = c"></button>
+                                }
+                            }
+                            else
+                            {
+                                <span class="kb-tenant-staal" style="--kb-tenant: @t.Colour"></span>
+                            }
+                        </td>
+                        <td>
+                            @if (editing == t.Id)
+                            {
+                                <SystemsChoice @bind-Value="editSystems" />
+                            }
+                            else
+                            {
+                                @SystemsText(t.Systems)
+                            }
+                        </td>
+                        <td><code>@(t.TenantId ?? T["code.tenants.not-known-yet"])</code></td>
+                        <td class="kb-zacht"><code>@T.Format("tenants.tenants-0", t.Id)</code></td>
+                        <td>
+                            <span class="kb-filters">
+                                @if (editing == t.Id)
+                                {
+                                    <button class="kb-knop kb-klein kb-primair" @onclick="() => Save(hub, t)">@T["action.save"]</button>
+                                    <button class="kb-knop kb-klein" @onclick="() => editing = null">@T["action.cancel"]</button>
                                 }
                                 else
                                 {
-                                    <a class="kb-knop kb-klein kb-primair" href="inrichten">@T["tenants.set-up"]</a>
+                                    @if (!current)
+                                    {
+                                        <button class="kb-knop kb-klein kb-primair" @onclick="() => Open(hub, t)">@T["script-result.open"]</button>
+                                    }
+                                    else
+                                    {
+                                        <a class="kb-knop kb-klein kb-primair" href="inrichten">@T["tenants.set-up"]</a>
+                                    }
+                                    <button class="kb-knop kb-klein" @onclick="() => Edit(t)">@T["tenants.change"]</button>
+                                    <button class="kb-knop kb-klein" @onclick="() => Backup(hub, t)">@T["manage-ca.backup"]</button>
+                                    @if (!current)
+                                    {
+                                        <button class="kb-knop kb-klein kb-gevaar" @onclick="() => { removing = t.Id; confirmName = string.Empty; }">@T["tenants.remove-from-the-list"]</button>
+                                    }
                                 }
-                                <button class="kb-knop kb-klein" @onclick="() => Edit(t)">@T["tenants.change"]</button>
-                                <button class="kb-knop kb-klein" @onclick="() => Backup(hub, t)">@T["manage-ca.backup"]</button>
-                                @if (!current)
-                                {
-                                    <button class="kb-knop kb-klein kb-gevaar" @onclick="() => { removing = t.Id; confirmName = string.Empty; }">@T["tenants.remove-from-the-list"]</button>
-                                }
+                            </span>
+                            @if (unlocking == t.Id)
+                            {
+                                <div class="kb-melding">
+                                    @Html("tenants.locked", t.Name)
+                                    <input type="password" class="kb-invoer" @bind="secret" aria-label="@T["tenants.password-or-recovery-key"]" />
+                                    <button class="kb-knop kb-klein kb-primair" disabled="@(secret.Length == 0)" @onclick="() => Unlock(hub, t)">@T["script-result.open"]</button>
+                                    <button class="kb-knop kb-klein" @onclick="() => { unlocking = null; secret = string.Empty; }">@T["action.cancel"]</button>
+                                </div>
                             }
-                        </span>
-                        @if (unlocking == t.Id)
-                        {
-                            <div class="kb-melding">
-                                @Html("tenants.locked", t.Name)
-                                <input type="password" class="kb-invoer" @bind="secret" aria-label="@T["tenants.password-or-recovery-key"]" />
-                                <button class="kb-knop kb-klein kb-primair" disabled="@(secret.Length == 0)" @onclick="() => Unlock(hub, t)">@T["script-result.open"]</button>
-                                <button class="kb-knop kb-klein" @onclick="() => { unlocking = null; secret = string.Empty; }">@T["action.cancel"]</button>
-                            </div>
-                        }
-                        @if (removing == t.Id)
-                        {
-                            <div class="kb-melding kb-fout">
-                                @Html("tenants.remove", t.Name)
-                                <input class="kb-invoer" @bind="confirmName" @bind:event="oninput" aria-label="@T["tenants.name-to-confirm"]" />
-                                <button class="kb-knop kb-klein kb-gevaar" disabled="@(confirmName.Trim() != t.Name)" @onclick="() => Remove(hub, t)">@T["tenants.remove-from-the-list"]</button>
-                                <button class="kb-knop kb-klein" @onclick="() => removing = null">@T["action.cancel"]</button>
-                            </div>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+                            @if (removing == t.Id)
+                            {
+                                <div class="kb-melding kb-fout">
+                                    @Html("tenants.remove", t.Name)
+                                    <input class="kb-invoer" @bind="confirmName" @bind:event="oninput" aria-label="@T["tenants.name-to-confirm"]" />
+                                    <button class="kb-knop kb-klein kb-gevaar" disabled="@(confirmName.Trim() != t.Name)" @onclick="() => Remove(hub, t)">@T["tenants.remove-from-the-list"]</button>
+                                    <button class="kb-knop kb-klein" @onclick="() => removing = null">@T["action.cancel"]</button>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 
     <section class="kb-kaart">
         <h2>@T["tenants.add-tenant"]</h2>

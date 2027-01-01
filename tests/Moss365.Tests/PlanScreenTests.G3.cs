@@ -32,7 +32,7 @@ public sealed partial class PlanScreenTests
         Assert.Contains("Gmail", page.Markup, StringComparison.Ordinal);
         Do(page, () => page.Find("#opvolger").QuerySelectorAll("button").FirstOrDefault()?.Click());
         Do(page, () => page.Find("#opvolger input").Input("nieuw"));
-        Do(page, () => page.FindAll("#opvolger .kb-keuzes button").First(b => b.TextContent.Contains("nieuw@test.be", StringComparison.OrdinalIgnoreCase)).Click());
+        Do(page, () => page.FindAll("#opvolger .kb-treffers button").First(b => b.TextContent.Contains("nieuw@test.be", StringComparison.OrdinalIgnoreCase)).Click());
         Tick(page, "Automatisch antwoord");
         Assert.Contains(successor.Name, page.Find("textarea").GetAttribute("value") ?? page.Find("textarea").TextContent, StringComparison.Ordinal);
         Tick(page, "Nieuwe mail doorsturen");

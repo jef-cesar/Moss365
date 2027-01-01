@@ -4440,7 +4440,7 @@
   "google-setup.step3": "3. À la main (Google n'a pas de commande pour cela)",
   "google-setup.manual.consent": "L'écran de consentement OAuth, de type Interne (seulement les comptes de l'organisation).",
   "google-setup.manual.client": "Un client OAuth de type application de bureau ; saisissez son ID client et son secret ci-dessus.",
-  "google-setup.manual.delegation": "Pour les paramètres Gmail, en tant que super-administrateur : Sécurité, Contrôles des API, Délégation au niveau du domaine, Ajouter, avec cet ID client et ces champs.",
+  "google-setup.manual.delegation": "Pour les paramètres Gmail, en tant que super-administrateur : Sécurité, Contrôles des API, Délégation au niveau du domaine, Ajouter, avec cet ID client et ces champs. C'est le numéro du compte de service, pas le client OAuth.",
   "google-setup.open-console": "Ouvrir la console",
   "google-setup.open-admin": "Ouvrir la console d'administration",
   "google-setup.after-manual": "Après chaque étape manuelle : vérifiez à nouveau, et l'aperçu indique si cela a fonctionné.",
@@ -4945,5 +4945,6 @@
   "offboarding.export.change": "Choisir un autre endroit…",
   "offboarding.export.first": "La boîte aux lettres est d’abord enregistrée. Les licences, les groupes qui donnent une licence et le déplacement vers une autre OU ne suivent que quand le fichier est complet, car la boîte peut disparaître avec eux.",
   "offboarding.export.not-planned": "La boîte aux lettres ne peut pas être enregistrée maintenant. Les licences, les groupes qui donnent une licence et le déplacement vers une autre OU ne sont donc pas cochés : la boîte peut disparaître avec eux.",
-  "mailbox-export.access.no-undo": "cet accès n’était que temporaire, pour enregistrer la boîte aux lettres"
+  "mailbox-export.access.no-undo": "cet accès n’était que temporaire, pour enregistrer la boîte aux lettres",
+  "google-setup.manual.delegation-first": "La délégation au niveau du domaine (pour les paramètres Gmail) vient après le compte de service : exécutez d'abord le plan ci-dessus. Cette étape affiche ensuite l'ID client et les champs à copier. L'ID du client OAuth (il se termine par apps.googleusercontent.com) n'y fonctionne pas."
 }

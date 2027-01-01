@@ -4440,7 +4440,7 @@
   "google-setup.step3": "3. By hand (Google has no command for these)",
   "google-setup.manual.consent": "The OAuth consent screen, of the type Internal (only accounts of the organisation).",
   "google-setup.manual.client": "An OAuth client of the type Desktop app; fill in its client ID and secret above.",
-  "google-setup.manual.delegation": "For the Gmail settings, as a super administrator: Security, API controls, Domain-wide delegation, Add new, with this client id and these scopes.",
+  "google-setup.manual.delegation": "For the Gmail settings, as a super administrator: Security, API controls, Domain-wide delegation, Add new, with this client id and these scopes. It is the number of the service account, not the OAuth client.",
   "google-setup.open-console": "Open the console",
   "google-setup.open-admin": "Open the admin console",
   "google-setup.after-manual": "After each step by hand: check again, and the overview says whether it worked.",
@@ -4945,5 +4945,6 @@
   "offboarding.export.change": "Choose another place…",
   "offboarding.export.first": "The mailbox is saved first. The licences, the groups that give a licence and the move to another OU only follow once the file is complete, because the mailbox can disappear with them.",
   "offboarding.export.not-planned": "The mailbox cannot be saved now. The licences, the groups that give a licence and the move to another OU are therefore not ticked: the mailbox can disappear with them.",
-  "mailbox-export.access.no-undo": "this access was only there for a while, to save the mailbox"
+  "mailbox-export.access.no-undo": "this access was only there for a while, to save the mailbox",
+  "google-setup.manual.delegation-first": "The domain-wide delegation (for the Gmail settings) comes after the service account: run the plan above first. Then this step shows the client id and the scopes to copy. The client id of the OAuth client (it ends in apps.googleusercontent.com) does not work there."
 }

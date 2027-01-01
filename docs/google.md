@@ -249,7 +249,8 @@ Reading them goes to the access log.
    its client id and the scopes. An organisation policy (`iam.disableServiceAccountKeyCreation`) may forbid keys of
    service accounts; a super administrator then allows keys for this project first.
 2. **The domain-wide delegation.** As a super administrator in the admin console of Google: Security, API controls,
-   Domain-wide delegation, *Add new*: the client id, with the scopes
+   Domain-wide delegation, *Add new*: the client id of the service account (a number of about 21 digits, never the
+   OAuth client that ends in `apps.googleusercontent.com`), with the scopes
    `https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing`.
    Moss365 never asks for more than these two. With the part Google devices (G4) one more is needed, for the computers
    with endpoint verification: `https://www.googleapis.com/auth/cloud-identity.devices.readonly`. *Verbindingen* and

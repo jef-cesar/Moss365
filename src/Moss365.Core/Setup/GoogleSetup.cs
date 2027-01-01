@@ -200,7 +200,8 @@ public static class GoogleSetup
             Item("gmail", "google-setup.delegation", delegation?.Ok == true ? SetupStatus.InOrder : delegation is null ? SetupStatus.Unknown : SetupStatus.Missing,
                 delegation?.Ok == true
                     ? Texts.T["google-setup.delegation.ok"]
-                    : Texts.T.Format("google-setup.delegation.todo", clientId.Length > 0 ? clientId : "?", string.Join(",", GoogleParts.DelegationScopes(i.Parts)), DelegationUrl));
+                    : clientId.Length == 0 ? Texts.T["google-setup.manual.delegation-first"]
+                    : Texts.T.Format("google-setup.delegation.todo", clientId, string.Join(",", GoogleParts.DelegationScopes(i.Parts)), DelegationUrl));
         }
 
         return new SetupAssessment(items, plan, null);

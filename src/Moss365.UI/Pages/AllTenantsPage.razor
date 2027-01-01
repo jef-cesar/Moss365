@@ -16,42 +16,44 @@
 }
 else
 {
-    <table class="kb-tabel" id="alle-tenants">
-        <thead>
-            <tr>
-                <th>@T["all-tenants.tenant"]</th>
-                @foreach (var column in Columns)
-                {
-                    <th class="kb-getal">@column.Label</th>
-                }
-                <th>@T["all-tenants.date"]</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var s in summaries)
-            {
+    <div class="kb-schuif-opzij">
+        <table class="kb-tabel" id="alle-tenants">
+            <thead>
                 <tr>
-                    <td>@s.Tenant.Name</td>
-                    @if (s.Locked)
+                    <th>@T["all-tenants.tenant"]</th>
+                    @foreach (var column in Columns)
                     {
-                        <td colspan="@(Columns.Count + 1)" class="kb-zacht">@T["all-tenants.locked"]</td>
+                        <th class="kb-getal">@column.Label</th>
                     }
-                    else if (s.Counts is not { Values.Count: > 0 } counts)
-                    {
-                        <td colspan="@(Columns.Count + 1)" class="kb-zacht">@T["all-tenants.no-counts"]</td>
-                    }
-                    else
-                    {
-                        @foreach (var column in Columns)
-                        {
-                            <td class="kb-getal">@Value(counts, column)</td>
-                        }
-                        <td>@counts.Date?.ToString("d", T.Culture)</td>
-                    }
+                    <th>@T["all-tenants.date"]</th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var s in summaries)
+                {
+                    <tr>
+                        <td>@s.Tenant.Name</td>
+                        @if (s.Locked)
+                        {
+                            <td colspan="@(Columns.Count + 1)" class="kb-zacht">@T["all-tenants.locked"]</td>
+                        }
+                        else if (s.Counts is not { Values.Count: > 0 } counts)
+                        {
+                            <td colspan="@(Columns.Count + 1)" class="kb-zacht">@T["all-tenants.no-counts"]</td>
+                        }
+                        else
+                        {
+                            @foreach (var column in Columns)
+                            {
+                                <td class="kb-getal">@Value(counts, column)</td>
+                            }
+                            <td>@counts.Date?.ToString("d", T.Culture)</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
     <p class="kb-zacht">@T["all-tenants.nothing-stored"]</p>
 }
 

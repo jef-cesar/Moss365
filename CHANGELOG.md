@@ -2,6 +2,17 @@
 
 Every version becomes a release on GitHub; the section under the version is the text of that release.
 
+## 0.49.1
+
+- **Fixed: screens that did not fit.** On *Verbindingen* and *Tenants* the systems to choose from stood partly outside their
+  frame, with the explanation about Google next to them instead of below. What a search field finds stands one under the
+  other again, and the bar that shows how far loading is has its full width again. Tidied up as well: the titles of groups of
+  settings, the messages of an automatic reply, the working days of a room, check boxes next to their text, and the table of
+  *Alle tenants samen*, which scrolls sideways in its own place when it is too wide.
+- **The wizard for Google is clearer about the domain-wide delegation** (only for the part *Gmail-instellingen*): without the
+  service account it says what comes first instead of pointing at a client id that is not there yet, and it says that this
+  is the number of the service account, not the OAuth client.
+
 ## 0.49.0
 
 The mailbox of Exchange Online as PST (step R22; [docs/mailbox-export.md](docs/mailbox-export.md)). Not yet tested with a

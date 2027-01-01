@@ -14,7 +14,7 @@
         <input class="kb-invoer" placeholder="@(State.HasAd ? "Zoek op naam, UPN of sAMAccountName" : "Zoek op naam of UPN")" @bind="search" @bind:event="oninput" />
         @if (Results.Count > 0)
         {
-            <ul class="kb-keuzes">
+            <ul class="kb-treffers">
                 @foreach (var p in Results)
                 {
                     <li><button class="kb-link" @onclick="() => Choose(p)">@p.Name <span class="kb-zacht">@p.Upn &middot; @p.Source</span></button></li>
