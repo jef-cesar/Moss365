@@ -182,7 +182,7 @@ public sealed partial class RefreshTargets
                 {
                     EntraUsers.Add(p.Entra.Id);
                 }
-                else if (p.Upn.Length > 0)
+                else if (p.Upn.Length > 0 && (p.Ad is not null || p.Google is null))
                 {
                     // After the synchronisation it may already exist in Entra
                     EntraUsers.Add(p.Upn);

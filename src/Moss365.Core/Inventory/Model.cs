@@ -1,3 +1,5 @@
+using Moss365.Core.Storage;
+
 namespace Moss365.Core.Inventory;
 
 public sealed record AdUser
@@ -288,6 +290,17 @@ public sealed class Person
     public bool IsGuest => Entra?.IsGuest == true && Ad is null && Google is null;
     public bool Enabled => Ad?.Enabled ?? Entra?.AccountEnabled ?? (Google is { } g ? !g.Suspended : false);
 
+    /// <summary>The systems this person has an account in (U46): what the coloured tags in the lists show.</summary>
+    public TenantSystems Systems => (Ad is null ? TenantSystems.None : TenantSystems.ActiveDirectory)
+        | (Entra is null ? TenantSystems.None : TenantSystems.Microsoft365)
+        | (Google is null ? TenantSystems.None : TenantSystems.GoogleWorkspace);
+
+    /// <summary>The systems where the account of this person is off (disabled, suspended or archived).</summary>
+    public TenantSystems SystemsOff => (Ad is { Enabled: false } ? TenantSystems.ActiveDirectory : TenantSystems.None)
+        | (Entra is { AccountEnabled: false } ? TenantSystems.Microsoft365 : TenantSystems.None)
+        | (Google is { } g && (g.Suspended || g.Archived) ? TenantSystems.GoogleWorkspace : TenantSystems.None);
+
+    /// <summary>A fixed key for where the person exists (KPIs and links); <see cref="SourceName"/> is what a screen shows.</summary>
     public string Source => Google is null
         ? (Ad, Entra) switch
         {
@@ -303,6 +316,19 @@ public sealed class Person
             (null, not null) => "Entra + Google",
             _ => "Alleen Google",
         };
+
+    /// <summary>A <see cref="Source"/> in the language of the interface, with the names of the tags (AD, 365, Google).</summary>
+    public static string SourceName(string source)
+    {
+        if (source == "Gast")
+        {
+            return Localization.Texts.T["guest-renewal.guest"];
+        }
+
+        const string only = "Alleen ";
+        var parts = (source.StartsWith(only, StringComparison.Ordinal) ? source[only.Length..] : source).Split(" + ").Select(p => p == "Entra" ? "365" : p).ToList();
+        return parts.Count == 1 && source != "?" ? Localization.Texts.T.Format("systems.only", parts[0]) : string.Join(" + ", parts);
+    }
 
     private static string FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(w => !string.IsNullOrWhiteSpace(w)) ?? string.Empty;

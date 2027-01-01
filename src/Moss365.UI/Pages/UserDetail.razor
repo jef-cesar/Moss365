@@ -12,7 +12,7 @@ else
     <h1>@person.Name</h1>
     <ObjectStatus Object="State.Data.Index.Ref(person)" />
     <p class="kb-zacht">
-        @person.Source &middot; @(person.Enabled ? T["word.enabled"] : T["word.disabled"])
+        <SystemTags Systems="person.Systems" Off="person.SystemsOff" /> @if (person.IsGuest) { <span class="kb-label">@T["guest-renewal.guest"]</span> } @(person.Enabled ? T["word.enabled"] : T["word.disabled"])
         @if (!person.IsGuest) { <text> &middot; @T["mail.person"] </text><MailSystemText System="@mail.System" /> }
         @if (person.Ad?.LockedOut == true) { <span class="kb-label kb-rood">@T["helpdesk.locked"]</span> }
         &middot; <a href="@($"spiegel?referentie={Uri.EscapeDataString(person.Key)}")">@T["user-detail.asmirror"]</a>
@@ -27,7 +27,8 @@ else
         </p>
     }
 
-    @if (State.Can(Permission.Helpdesk)) { <Helpdesk Person="person" /> }
+    @* Only in Google: the password and signing out are in the section of Google *@
+    @if (State.Can(Permission.Helpdesk) && (person.Ad is not null || person.Entra is not null)) { <Helpdesk Person="person" /> }
     @if (State.Can(Permission.Manage) && State.HasMicrosoft365 && person.Entra is not null && !person.IsGuest && !State.IsHistoric && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline) { <AbsenceCard Person="person" /> }
     @if (State.Can(Permission.Helpdesk) && State.HasMicrosoft365 && person.Entra is not null && !State.IsHistoric && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline) { <MessageTraceCard Person="person" /> }
     @if (person.Entra is { } withMail && !person.IsGuest && mail.System == Moss365.Core.Mail.MailSystem.ExchangeOnline)
@@ -40,58 +41,43 @@ else
     }
     @if (State.Can(Permission.Manage) && !State.IsHistoric && (person.Ad is not null || person.Entra is not null || person.Google is not null) && !person.IsGuest) { <CompromisedCard Person="person" /> }
     @if (State.Can(Permission.Helpdesk) && State.HasMicrosoft365 && person.Entra is not null && !person.IsGuest) { <UserDevicesCard Person="person" /> }
-    @if (State.Can(Permission.Security) && State.HasMicrosoft365)
+    @if (State.Can(Permission.Security) && State.HasMicrosoft365 && (person.Ad is not null || person.Entra is not null))
     {
         <SecurityCard Person="person" />
         <CaUserCard Person="person" />
     }
 
-    <section class="kb-kaart">
-        <h2>@T["user-detail.attributes"]</h2>
+    @* U46: every attribute once; the tags say which system has the value, a difference shows every value *@
+    var fields = PersonFields.Of(State.Data, State.Config, person);
+    <section class="kb-kaart" id="kenmerken">
+        <h2>@T["user-detail.attributes"]@if (!State.SeveralSystems) { <PlatformLabel Platform="@(State.HasAd ? Platform.ActiveDirectory : State.HasGoogle ? Platform.GoogleWorkspace : Platform.EntraId)" /> }</h2>
         <table class="kb-tabel kb-naast">
-            <thead><tr><th>@T["bulk-tasks.attribute"]</th>@if (State.HasAd) { <th>@T["user-detail.on-premises-ad"] <PlatformLabel Platform="Platform.ActiveDirectory" /></th> }@if (State.HasMicrosoft365) { <th>@T["user-detail.entra-id"] <PlatformLabel Platform="Platform.EntraId" />@if (person.Entra?.OnPremisesSyncEnabled == true && person.Ad is not null) { <span class="kb-zacht"> @T.Format("source.follows-from", "AD")</span> }</th> }</tr></thead>
             <tbody>
-                @foreach (var r in Rows().Where(r => (State.HasAd && r.Ad.Length > 0) || (State.HasMicrosoft365 && r.Entra.Length > 0) || (State.HasAd && State.HasMicrosoft365)))
+                @foreach (var f in fields)
                 {
-                    <tr class="@(r.Difference ? "kb-verschil" : null)">
-                        <th>@r.Attribute</th>
-                        @if (State.HasAd) { <td>@r.Ad</td> }
-                        @if (State.HasMicrosoft365) { <td>@r.Entra</td> }
+                    <tr class="@(f.Different ? "kb-verschil" : null)">
+                        <th>@f.Label</th>
+                        <td>
+                            @foreach (var v in f.Values)
+                            {
+                                <div class="kb-waarde"><span>@if (v.Text.Length > 0) { @v.Text } else { <span class="kb-zacht">@T["undo.empty"]</span> }</span> <SystemTags Systems="v.Systems" /></div>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
-        @if (State.HasAd && State.HasMicrosoft365)
-        {
-            <p class="kb-zacht">@T["user-detail.marked-rows-differ-between-ad"]</p>
-        }
+        @if (fields.Any(f => f.Different)) { <p class="kb-zacht">@T["user-detail.marked-rows"]</p> }
+        @if (person is { Ad: not null, Entra.OnPremisesSyncEnabled: true }) { <p class="kb-zacht">@T["user-detail.follows-ad"]</p> }
+        @if (person.GoogleLink is { } rule && (person.Ad is not null || person.Entra is not null)) { <p class="kb-zacht">@T.Format("google.user.linked-by", T["links.rule." + rule.ToString().ToLowerInvariant()]) <a href="koppelingen">@T["menu.koppelingen"]</a></p> }
     </section>
 
-    @if (State.HasGoogle && person.Google is { } google)
+    @if (State.HasGoogle && person.Google is { } google && !State.IsHistoric && (State.Can(Permission.Manage) || State.Can(Permission.Helpdesk)))
     {
         <section class="kb-kaart">
-            <h2>@T["systems.google.name"] <PlatformLabel Platform="Platform.GoogleWorkspace" />@if (person.GoogleLink is { } rule) { <span class="kb-zacht"> @T.Format("google.user.linked-by", T["links.rule." + rule.ToString().ToLowerInvariant()])</span> }</h2>
-            <table class="kb-tabel kb-naast">
-                <tbody>
-                    <tr><th>@T["google.user.email"]</th><td>@google.PrimaryEmail</td></tr>
-                    @if (google.Aliases.Count > 0) { <tr><th>@T["google.user.aliases"]</th><td>@string.Join(", ", google.Aliases)</td></tr> }
-                    <tr><th>@T["google.user.org-unit"]</th><td>@google.OrgUnitPath</td></tr>
-                    <tr><th>@T["google.user.status"]</th><td>@(google.Archived ? T["google.user.archived"] : google.Suspended ? T["google.user.suspended"] : T["google.user.active"])</td></tr>
-                    <tr><th>@T["google.user.two-step"]</th><td>@(google.TwoStepEnforced ? T["google.user.two-step.enforced"] : google.TwoStepEnrolled ? T["google.user.two-step.on"] : T["google.user.two-step.off"])</td></tr>
-                    @if (google.IsAdmin) { <tr><th>@T["google.user.admin"]</th><td>@T["word.yes"]</td></tr> }
-                    @if (State.Data.GoogleRoles.Where(r => r.UserId == google.Id).ToList() is { Count: > 0 } roles)
-                    {
-                        <tr><th>@T["google.user.roles"]</th><td>@string.Join(", ", roles.Select(r => $"{r.Role} ({(r.Scope == "CUSTOMER" ? T["google.role.customer"] : r.Scope)})"))</td></tr>
-                    }
-                    @if (State.Data.GoogleLicences.Where(l => string.Equals(l.UserEmail, google.PrimaryEmail, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } licences)
-                    {
-                        <tr><th>@T["google.user.licences"]</th><td>@string.Join(", ", licences.Select(l => l.SkuName.Length > 0 ? l.SkuName : l.SkuId))</td></tr>
-                    }
-                    <tr><th>@T["google.user.last-login"]</th><td>@(google.LastLogin.Length > 0 ? google.LastLogin : T["google.user.never"])</td></tr>
-                </tbody>
-            </table>
-            @if (!State.IsHistoric && (State.Can(Permission.Manage) || State.Can(Permission.Helpdesk))) { <GoogleUserEditor User="google" /> }
-            @if (!State.IsHistoric && State.Can(Permission.Manage) && State.GoogleParts.Contains(Moss365.Core.Setup.GoogleParts.GmailSettings)) { <GmailCard User="google" /> }
+            <h2>@T["systems.google.name"]</h2>
+            <GoogleUserEditor User="google" />
+            @if (State.Can(Permission.Manage) && State.GoogleParts.Contains(Moss365.Core.Setup.GoogleParts.GmailSettings)) { <GmailCard User="google" /> }
         </section>
     }
 
@@ -110,78 +96,46 @@ else
 
     @if (State.Can(Permission.GroupMembers) && !State.IsHistoric)
     {
-        <UserMemberships Person="person" />
+        <UserMemberships Person="person" GoogleGroups="State.GoogleGroupsKnown(person)" />
     }
 
-    <NestedGroups Person="person" />
-
-    <div class="kb-kolommen">
-        @if (State.HasAd)
+    var googleGroups = State.GoogleGroupsKnown(person);
+    var groups = PersonGroup.Of(State.Data, person, googleGroups);
+    <section class="kb-kaart" id="groepen">
+        <h2>@T.Format("user-detail.groups-0", groups.Count)</h2>
+        @if (groups.Count > 0)
         {
-        <section class="kb-kaart">
-            <h2>@T.Format("user-detail.ad-groups-0", adGroups.Count) <PlatformLabel Platform="Platform.ActiveDirectory" /></h2>
-            @if (person.Ad is null)
-            {
-                <p class="kb-zacht">@T["user-detail.no-ad-account"]</p>
-            }
-            else
-            {
-                <table class="kb-tabel">
-                    <thead><tr><th>@T["nested-groups.group"]</th><th>@T["nested-groups.kind"]</th><th>@T["devices.ou"]</th></tr></thead>
-                    <tbody>
-                        @foreach (var g in adGroups)
-                        {
-                            <tr>
-                                <td><ObjectLink Id="@g.DistinguishedName" Text="@g.Name" /> @if (MirrorUser.IsPrivileged(g)) { <span class="kb-label kb-rood">@T["group-detail.privileged"]</span> }</td>
-                                <td>@g.Scope</td>
-                                <td>@g.OuPath</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-        </section>
+            <table class="kb-tabel">
+                <thead><tr><th>@T["nested-groups.group"]</th>@if (State.SeveralSystems) { <th>@T["systems.where"]</th> }<th>@T["nested-groups.kind"]</th>@if (person.Ad is not null) { <th>@T["devices.ou"]</th> }</tr></thead>
+                <tbody>
+                    @foreach (var g in groups)
+                    {
+                        <tr>
+                            <td>
+                                @if (g.Row.Group is { } own) { <ObjectLink Object="own.Ref" /> } else { <a class="kb-obj kb-obj-group" href="@g.Row.Route">@g.Row.Name</a> }
+                                @if (g.Row.Group?.Ad is { } inAd && MirrorUser.IsPrivileged(inAd)) { <span class="kb-label kb-rood">@T["group-detail.privileged"]</span> }
+                                @if (g.Row.Group is { Dynamic: true } dynamic) { <span class="kb-label" title="@dynamic.Cloud?.MembershipRule">@T["user-detail.automatic"]</span> }
+                                @if (g.Google is { } m && m.Member.Role != Moss365.Core.Google.GoogleGroupPlans.Member) { <span class="kb-label">@Moss365.Core.Google.GoogleGroupPlans.Name(m.Member.Role)</span> }
+                            </td>
+                            @if (State.SeveralSystems) { <td><SystemTags Systems="g.In" /></td> }
+                            <td>@g.Row.KindText</td>
+                            @if (person.Ad is not null) { <td>@g.Row.Group?.Ad?.OuPath</td> }
+                        </tr>
+                    }
+                </tbody>
+            </table>
         }
-        @if (State.HasMicrosoft365)
+        else if (googleGroups is not null || person.Google is null)
         {
-        <section class="kb-kaart">
-            <h2>@T.Format("user-detail.cloud-groups-0", cloudGroups.Count) <PlatformLabel Platform="Platform.EntraId" /></h2>
-            @if (person.Entra is null)
-            {
-                <p class="kb-zacht">@T["user-detail.no-entra-account"]</p>
-            }
-            else
-            {
-                <table class="kb-tabel">
-                    <thead><tr><th>@T["nested-groups.group"]</th><th>@T["nested-groups.kind"]</th></tr></thead>
-                    <tbody>
-                        @foreach (var g in cloudGroups)
-                        {
-                            <tr>
-                                <td><ObjectLink Id="@g.Id" Text="@g.DisplayName" /> @if (g.Dynamic) { <span class="kb-label" title="@g.MembershipRule">@T["user-detail.automatic"]</span> }</td>
-                                <td>@g.TypeText</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-        </section>
+            <p class="kb-zacht">@T["user-detail.no-groups"]</p>
         }
-    </div>
+        <GoogleGroupsRead Persons="new[] { person }" Read="() => StateHasChanged()" />
+    </section>
 
-    @if (State.HasMicrosoft365)
+    @if (State.Data.Index.GroupsOf(person).Any()) { <NestedGroups Person="person" /> }
+
+    @if (State.HasMicrosoft365 && (person.Ad is not null || person.Entra is not null))
     {
-    <div class="kb-kolommen">
-        <section class="kb-kaart">
-            <h2>@T.Format("user-detail.only-in-exchange-0", exoGroups.Count) <PlatformLabel Platform="Platform.ExchangeOnline" /></h2>
-            @if (exoGroups.Count == 0) { <p class="kb-zacht">@T["user-detail.no-groups-that-exist-only"]</p> }
-            <ul class="kb-lijst-plat">
-                @foreach (var g in exoGroups)
-                {
-                    <li><ObjectLink Object="g.Ref" /> <span class="kb-zacht">@g.KindText</span></li>
-                }
-            </ul>
-        </section>
         <section class="kb-kaart">
             <h2>@T.Format("user-detail.shared-mailboxes", mailboxPermissions.Select(r => r.Mailbox).Distinct().Count()) <PlatformLabel Platform="Platform.ExchangeOnline" /></h2>
             @if (mailboxPermissions.Count == 0) { <p class="kb-zacht">@T["user-detail.no-permissions-on-shared-mailboxes"]</p> }
@@ -198,7 +152,6 @@ else
                 </tbody>
             </table>
         </section>
-    </div>
     }
 
     <section class="kb-kaart">
@@ -276,19 +229,14 @@ else
             return null;
         }
 
-        var items = JobProfilePlans.Compare(State.Data, State.Config, profile, p);
+        var items = JobProfilePlans.Compare(State.Data, State.Config, profile, p, State.GoogleProfileOf(p));
         return (profile, how, items.Count(i => i.Status == ProfileStatus.Missing), items.Count(i => i.Status == ProfileStatus.Extra));
     }
 
     [Parameter] public string Key { get; set; } = string.Empty;
 
     private Person? person;
-    private List<AdGroup> adGroups = new();
-    private List<CloudGroup> cloudGroups = new();
-    private List<Group> exoGroups = new();
     private IReadOnlyList<PermissionRule> mailboxPermissions = Array.Empty<PermissionRule>();
-
-    private sealed record Row(string Attribute, string Ad, string Entra, bool Difference);
 
     private bool showTimeline;
     private IReadOnlyList<TimelineEntry> timeline = Array.Empty<TimelineEntry>();
@@ -313,54 +261,6 @@ else
     protected override void OnParametersSet()
     {
         person = State.Data.SearchPerson(Uri.UnescapeDataString(Key));
-        adGroups = person is null ? new() : State.Data.AdGroupsOf(person).OrderBy(g => g.Name).ToList();
-        cloudGroups = person is null ? new() : State.Data.CloudGroupsOf(person).OrderBy(g => g.DisplayName).ToList();
-        exoGroups = person is null ? new() : State.Data.Index.GroupsOf(person).Where(g => g.Exo is not null && g.Ad is null && g.Cloud is null).ToList();
         mailboxPermissions = person is null ? Array.Empty<PermissionRule>() : State.Data.Index.MailboxPermissionsOf(person);
-    }
-
-    private IEnumerable<Row> Rows()
-    {
-        var a = person!.Ad;
-        var e = person.Entra;
-        bool both = a is not null && e is not null;
-        Row R(string k, string? ad, string? andValue, bool compare = true)
-            => new(k, ad ?? string.Empty, andValue ?? string.Empty,
-                compare && both && !string.Equals((ad ?? string.Empty).Trim(), (andValue ?? string.Empty).Trim(), StringComparison.Ordinal));
-
-        yield return R("sAMAccountName", a?.SamAccountName, e?.OnPremisesSamAccountName);
-        yield return R("UPN", a?.UserPrincipalName, e?.UserPrincipalName);
-        yield return R(T["edit-user.display-name"], a?.DisplayName, e?.DisplayName);
-        yield return R(T["edit-user.first-name"], a?.GivenName, e?.GivenName);
-        yield return R(T["edit-user.last-name"], a?.Surname, e?.Surname);
-        yield return R(T["users.e-mail"], a?.EmailAddress, e?.Mail);
-        yield return R(T["organisation.department"], a?.Department, e?.Department);
-        yield return R(T["word.division-derived"], State.Config.DivisionFor(a?.Department)?.Name, State.Config.DivisionFor(e?.Department)?.Name);
-        yield return R(T["bulk-tasks.job-title"], a?.Title, e?.JobTitle);
-        yield return R(T["organisation.company"], a?.Company, e?.CompanyName);
-        yield return R(T["bulk-tasks.office"], a?.Office, e?.OfficeLocation);
-        yield return R(T["bulk-tasks.city"], a?.City, e?.City);
-        yield return R(T["edit-user.phone"], a?.Phone, e?.Phone);
-        yield return R(T["edit-user.mobile"], a?.Mobile, e?.Mobile);
-        yield return R(T["reports.manager"], a is null ? null : ManagerName(a.Manager, null), e is null ? null : ManagerName(null, e.ManagerId));
-        yield return R(T["edit-user.description"], a?.Description, null, compare: false);
-        yield return R("OU", a?.OuPath, e is null ? null : DnHelp.OuPathOfObject(e.OnPremisesDistinguishedName), compare: false);
-        yield return R(T["word.enabled-2"], a is null ? null : (a.Enabled ? T["compare.yes"] : T["compare.no"]), e is null ? null : (e.AccountEnabled ? T["compare.yes"] : T["compare.no"]));
-        yield return R(T["statistics.last-sign-in"], a?.LastLogonDate, e?.LastSignIn, compare: false);
-        yield return R(T["cleanup.created"], a?.WhenCreated, e?.CreatedDateTime, compare: false);
-        yield return R(T["word.password-never-expires"], a is null ? null : (a.PasswordNeverExpires ? T["compare.yes"] : T["compare.no"]), null, compare: false);
-        yield return R(T["edit-user.logon-script"], a?.ScriptPath, null, compare: false);
-        yield return R(T["job-profile-editor.licences"], null, e is null ? null : string.Join(", ", e.Licences), compare: false);
-        yield return R(T["word.kind-of-account"], null, e?.UserType, compare: false);
-    }
-
-    private string? ManagerName(string? dn, string? id)
-    {
-        if (!string.IsNullOrEmpty(dn))
-        {
-            return State.Data.Persons.FirstOrDefault(x => string.Equals(x.Ad?.DistinguishedName, dn, StringComparison.OrdinalIgnoreCase))?.Name ?? DnHelp.Name(dn);
-        }
-
-        return string.IsNullOrEmpty(id) ? null : State.Data.Persons.FirstOrDefault(x => string.Equals(x.Entra?.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
     }
 }

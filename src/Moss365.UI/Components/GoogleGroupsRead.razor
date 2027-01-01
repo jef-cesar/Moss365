@@ -1,0 +1,69 @@
+@using Moss365.Core.Google
+@* U46: the groups of persons in Google are only read on demand (never in a snapshot): on this button, or by itself once
+   somebody is signed in at Google. What was read is in State.GoogleGroupsKnown. *@
+@inject ManagementState State
+
+@if (ToRead.Count > 0)
+{
+    <p>
+        <button class="kb-knop kb-klein" disabled="@(reading || !State.CanConnect)" @onclick="Start">@T["google.groups-of.read"]</button>
+        <span class="kb-zacht">@T["google.groups-of.about"]</span>
+    </p>
+}
+@if (note is not null) { <div class="kb-melding">@note</div> }
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Person> Persons { get; set; } = Array.Empty<Person>();
+
+    /// <summary>After reading, so that the page computes again.</summary>
+    [Parameter] public EventCallback Read { get; set; }
+
+    private bool reading;
+    private string? note;
+    private string key = string.Empty;
+
+    private IReadOnlyList<GoogleUser> ToRead => State.HasGoogle && !State.IsHistoric
+        ? Persons.Where(p => p.Google is not null && State.GoogleGroupsKnown(p) is null).Select(p => p.Google!).ToList() : Array.Empty<GoogleUser>();
+
+    protected override void OnParametersSet()
+    {
+        var now = string.Join('|', Persons.Select(p => p.Key));
+        if (now != key)
+        {
+            key = now;
+            note = null;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!reading && note is null && ToRead.Count > 0 && State.GoogleSignedIn)
+        {
+            await Start();
+        }
+    }
+
+    private async Task Start()
+    {
+        reading = true;
+        note = null;
+        try
+        {
+            foreach (var user in ToRead)
+            {
+                if (await State.ReadGoogleGroupsAsync(user) is { } failed)
+                {
+                    note = failed;
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            reading = false;
+        }
+
+        await Read.InvokeAsync();
+        StateHasChanged();
+    }
+}

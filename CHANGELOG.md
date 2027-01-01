@@ -4,6 +4,24 @@ Every version becomes a release on GitHub; the section under the version is the 
 
 ## 0.50.0
 
+Google Workspace on every screen, and at a glance where somebody exists ([docs/google.md](docs/google.md)). Not yet tested
+with a real Workspace domain (issue 19).
+
+- **A coloured tag shows where somebody exists**: AD, 365 or Google, in the users list, in every search field and next to
+  groups, rooms and values. Only the systems where somebody exists get a tag, and only in a tenant with more than one system.
+  *Gebruikers* has a filter for it: in Google, not in Google, in more than one system.
+- **One list per subject**: the Google groups are in *Groepen*, the calendar resources of Google in *Rooms*, and *Nieuwe
+  gebruiker* first asks where the account comes. The three separate menu items for Google are gone.
+- **The page of a person shows every value once**, with the tags of the systems that have it. Where AD, Microsoft 365 and
+  Google differ you see every value with its own tag. All groups of a person are in one list.
+- ***Spiegelgebruiker* copies Google groups too**; before, it stayed empty for two people who are only in Google. Who takes
+  over becomes an ordinary member, never an owner or a manager.
+- **Job profiles and new users**: a job profile compares and gives the Google groups and the organisational unit, and a new
+  user who is only in Google can take over the groups of a job profile or of a colleague.
+- **Clean-up, offboarding, a compromised account, reports and statistics** also fit people who are only in Google. A tenant
+  with only Google no longer sees choices and counts of AD or Microsoft 365.
+- **Fixed in a tenant with only Google**: *Alles live laden* asked to fill in AD and Entra first, and the bar at the bottom
+  kept saying *offline* after a live read.
 - **Setting up Google is now five clear steps** (*Tenant inrichten*, *Google Workspace*): what is done gets a check mark and
   the step that is next is open. A tenant with both systems first chooses between Microsoft 365 and Google Workspace.
   - The Google Cloud CLI is found right after you install it, without a restart, and the wizard can install it for you.

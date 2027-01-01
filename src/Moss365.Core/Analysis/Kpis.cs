@@ -113,6 +113,14 @@ public static class Kpis
     public static readonly Kpi AdAndEntra = new("ad-en-entra", "AD + Entra", KpiList.Users);
     public static readonly Kpi OnlyAd = new("alleen-ad", "alleen AD", KpiList.Users);
     public static readonly Kpi OnlyEntra = new("alleen-entra", "alleen Entra", KpiList.Users);
+
+    // U46: a tenant with Google
+    public static readonly Kpi OnlyGoogle = new("alleen-google", "alleen Google", KpiList.Users);
+    public static readonly Kpi GoogleAccounts = new("google-accounts", "met een Google-account", KpiList.Users);
+    public static readonly Kpi GoogleSuspended = new("google-geschorst", "geschorst in Google", KpiList.Users);
+    public static readonly Kpi GoogleAdmins = new("google-beheerders", "beheerder in Google", KpiList.Users);
+    public static readonly Kpi GoogleWithoutTwoStep = new("google-zonder-2sv", "in Google zonder verificatie in twee stappen", KpiList.Users, Attention: true);
+    public static readonly Kpi SeveralSystems = new("meer-systemen", "in meer dan één systeem", KpiList.Users);
     public static readonly Kpi MailboxAccounts = new("postvakaccounts", "postvak- en roomaccounts (niet meegeteld)", KpiList.Users);
 
     // Points of attention (active employees)
@@ -161,7 +169,7 @@ public static class Kpis
         .ToList();
 
     // KPIs with a parameter: one per value
-    public static Kpi Source(string source) => new($"bron:{source}", source, KpiList.Users);
+    public static Kpi Source(string source) => new($"bron:{source}", Person.SourceName(source), KpiList.Users);
     public static Kpi Division(string division) => new($"afdeling:{division}", division, KpiList.Users);
     public static Kpi Licence(string sku) => new($"licentie:{sku}", sku, KpiList.Users);
     /// <summary>Per MFA method, by the method of the report (<see cref="SecurityStatistics.MethodGroup"/>); the name follows the language.</summary>
@@ -332,8 +340,14 @@ public static class Kpis
             "uitgeschakeld" => b.Staff.Where(p => !p.Enabled),
             "gasten" => d.Persons.Where(p => p.IsGuest),
             "ad-en-entra" => b.Staff.Where(p => p.Ad is not null && p.Entra is not null),
-            "alleen-ad" => b.Staff.Where(p => p.Ad is not null && p.Entra is null),
-            "alleen-entra" => b.Staff.Where(p => p.Ad is null && p.Entra is not null),
+            "alleen-ad" => b.Staff.Where(p => p.Ad is not null && p.Entra is null && p.Google is null),
+            "alleen-entra" => b.Staff.Where(p => p.Ad is null && p.Entra is not null && p.Google is null),
+            "alleen-google" => b.Staff.Where(p => p.Ad is null && p.Entra is null && p.Google is not null),
+            "meer-systemen" => b.Staff.Where(p => SystemFilter.Fits(SystemFilter.Several, p.Systems)),
+            "google-accounts" => d.Persons.Where(p => p.Google is not null),
+            "google-geschorst" => d.Persons.Where(p => p.Google?.Suspended == true),
+            "google-beheerders" => d.Persons.Where(p => p.Google?.IsAdmin == true),
+            "google-zonder-2sv" => d.Persons.Where(p => p.Google is { Suspended: false, TwoStepEnrolled: false }),
             "postvakaccounts" => d.Persons.Where(p => !p.IsGuest && d.Index.IsMailboxAccount(p)),
             "inactief-90" => b.Active.Where(p => Statistic.LastSignIn(p) is { } l && l < now.AddDays(-90)),
             "inactief-180" => b.Active.Where(p => Statistic.LastSignIn(p) is { } l && l < now.AddDays(-180)),
@@ -372,7 +386,7 @@ public static class Kpis
             }),
             _ when k.Key.StartsWith("kantoor:", StringComparison.Ordinal) => b.Active.Where(p => OfficeOf(p) == k.Value),
             _ when k.Key.StartsWith("gastdomein:", StringComparison.Ordinal) => d.Persons.Where(p => p.IsGuest && GuestDomain(p) == k.Value),
-            _ when k.Key.StartsWith("aangemaakt:", StringComparison.Ordinal) => b.Staff.Where(p => Date(p.Ad?.WhenCreated is { Length: > 0 } w ? w : p.Entra?.CreatedDateTime) is { } a
+            _ when k.Key.StartsWith("aangemaakt:", StringComparison.Ordinal) => b.Staff.Where(p => Date(p.Ad?.WhenCreated is { Length: > 0 } w ? w : p.Entra?.CreatedDateTime is { Length: > 0 } c ? c : p.Google?.CreationTime) is { } a
                 && a.ToString("yyyy-MM", CultureInfo.InvariantCulture) == k.Value),
             _ when k.Key.StartsWith("afdeling-alle:", StringComparison.Ordinal) => d.Persons.Where(p => !p.IsGuest && (b.Config.DivisionFor(p.Department)?.Name ?? Statistic.NoDivision) == k.Value),
             _ when k.Key.StartsWith("afdeling:", StringComparison.Ordinal) => b.Active.Where(p => (b.Config.DivisionFor(p.Department)?.Name ?? Statistic.NoDivision) == k.Value),

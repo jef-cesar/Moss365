@@ -23,7 +23,7 @@
                 {
                     var r = results[n];
                     <li class="@(n == selected ? "kb-zoek-gekozen" : null)">
-                        <a href="@r.Href" @onclick="Close"><span class="kb-label">@r.Kind</span> @r.Text <span class="kb-zacht">@r.Detail</span></a>
+                        <a href="@r.Href" @onclick="Close"><span class="kb-label">@r.Kind</span> @r.Text <span class="kb-zacht">@r.Detail</span> <SystemTags Systems="r.Systems" /></a>
                     </li>
                 }
             </ul>
@@ -33,7 +33,7 @@
 }
 
 @code {
-    private sealed record Result(string Kind, string Text, string Detail, string Href);
+    private sealed record Result(string Kind, string Text, string Detail, string Href, Moss365.Core.Storage.TenantSystems Systems = Moss365.Core.Storage.TenantSystems.None);
 
     /// <summary>The name of a page in the language of the interface.</summary>
     private static string Shown(MenuItem p) => p.Text.StartsWith("Organisatie: ", StringComparison.Ordinal) ? $"{T["menu.organisatie"]}: {Part(p)}" : Menu(p);
@@ -136,14 +136,19 @@
         }
 
         var d = State.Data;
-        foreach (var p in d.Persons.Where(p => Hit(p.Name, p.Upn, p.Ad?.SamAccountName)).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).Take(8))
+        foreach (var p in d.Persons.Where(p => Hit(p.Name, p.Upn, p.Ad?.SamAccountName, p.Google?.PrimaryEmail)).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).Take(8))
         {
-            yield return new(p.IsGuest ? T["search.kind.guest"] : T["search.kind.user"], p.Name, p.Upn, d.Index.Ref(p).Route!);
+            yield return new(p.IsGuest ? T["search.kind.guest"] : T["search.kind.user"], p.Name, p.Upn, d.Index.Ref(p).Route!, p.Systems);
         }
 
-        foreach (var g in d.Index.Groups.Where(g => Hit(g.Name, g.Mail)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(8))
+        foreach (var g in GroupRow.All(d).Where(g => Hit(g.Name, g.Mail, g.Google?.Name, g.Google?.Email)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(8))
         {
-            yield return new(T["search.kind.group"], g.Name, g.Layers, g.Ref.Route!);
+            yield return new(T["search.kind.group"], g.Name, g.Mail.Length > 0 ? g.Mail : g.Group?.Layers ?? string.Empty, g.Route, g.Systems);
+        }
+
+        foreach (var r in RoomRow.All(d).Where(r => r.Google is not null && Hit(r.Name, r.Address)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Take(8))
+        {
+            yield return new(T["search.kind.room"], r.Name, r.Google!.Category, r.Route, r.Systems);
         }
 
         // Scripts (0.33): open the start form
@@ -177,7 +182,7 @@
 
         foreach (var r in d.Rooms.Where(r => Hit(r.DisplayName, r.Smtp)).OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase).Take(8))
         {
-            yield return new(T["search.kind.room"], r.DisplayName, r.Smtp, "room/" + Uri.EscapeDataString(r.Smtp));
+            yield return new(T["search.kind.room"], r.DisplayName, r.Smtp, "room/" + Uri.EscapeDataString(r.Smtp), Moss365.Core.Storage.TenantSystems.Microsoft365);
         }
     }
 

@@ -79,6 +79,9 @@
 <section class="kb-kaart">
     <h2>@T["reports.data-quality"]</h2>
     <p class="kb-zacht">@T["reports.per-department-how-many-active"]</p>
+    @if (State.KpiSource.Active.Count - DataQuality.Counted(State.KpiSource).Count is > 0 and var onlyGoogle) { <p class="kb-zacht">@T.Format("reports.quality.only-google", onlyGoogle)</p> }
+    @if (DataQuality.Counted(State.KpiSource).Count > 0)
+    {
     <table class="kb-tabel">
         <thead><tr><th>@T["service-health-card.service"]</th><th class="kb-getal">@T["group.mensen"]</th><th class="kb-getal">@T["bulk-tasks.job-title"]</th><th class="kb-getal">@T["bulk-tasks.office"]</th><th class="kb-getal">@T["reports.manager"]</th><th class="kb-getal">@T["edit-user.phone"]</th><th class="kb-getal">@T["reports.score"]</th></tr></thead>
         <tbody>
@@ -92,11 +95,12 @@
             }
         </tbody>
     </table>
+    }
     @if (department is not null)
     {
         <h3>@T.Format("reports.missing", department)</h3>
         <ul>
-            @foreach (var p in State.KpiSource.Active.Where(p => department == "Totaal" || (p.Department.Length > 0 ? p.Department : DataQuality.NoDepartment).Equals(department, StringComparison.CurrentCultureIgnoreCase))
+            @foreach (var p in DataQuality.Counted(State.KpiSource).Where(p => department == "Totaal" || (p.Department.Length > 0 ? p.Department : DataQuality.NoDepartment).Equals(department, StringComparison.CurrentCultureIgnoreCase))
                          .Select(p => (Person: p, Missing: DataQuality.Missing(p))).Where(x => x.Missing.Count > 0).Take(200))
             {
                 <li><a href="@Searcher.Link(p.Person)">@p.Person.Name</a> <span class="kb-zacht">@string.Join(", ", p.Missing)</span></li>

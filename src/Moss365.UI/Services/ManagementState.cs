@@ -377,6 +377,9 @@ public sealed partial class ManagementState
     /// <summary>The systems of this tenant as they count (nothing chosen is AD and Microsoft 365).</summary>
     public TenantSystems Systems => Tenant.Systems.Effective();
 
+    /// <summary>More than one system: only then the screens show the tags AD, 365 and Google (U46).</summary>
+    public bool SeveralSystems => Tenant.Systems.Count() > 1;
+
     /// <summary>The connection settings as the connections use them: without AD for a tenant that has no AD, without
     /// Microsoft 365 for one that has no Microsoft 365, so that nothing reads or writes there.</summary>
     public ConnectionSettings EffectiveSettings => (HasAd, HasMicrosoft365, HasGoogle) switch
@@ -808,6 +811,11 @@ public sealed partial class ManagementState
             results.Count(r => r.Status == ResultStatus.Skipped), string.Join(", ", plan.Where(w => w.Selected).Select(w => w.ChangeAction).Distinct()));
         AfterExecute(plan, results);
         ForgetKpiCounts();
+        if (plan.Any(w => w.TargetSystem == TargetSystem.Google))
+        {
+            _googleGroupsOf.Clear();
+        }
+
         Changed?.Invoke();
         return results;
     }

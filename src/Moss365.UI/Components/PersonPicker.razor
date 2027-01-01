@@ -5,19 +5,19 @@
     @if (Selected is not null)
     {
         <div class="kb-gekozen">
-            <strong>@Selected.Name</strong> <span class="kb-zacht">@Selected.Upn &middot; @Selected.Source</span>
+            <strong>@Selected.Name</strong> <span class="kb-zacht">@Selected.Upn</span> <SystemTags Systems="Selected.Systems" Off="Selected.SystemsOff" />
             <button class="kb-knop kb-klein" @onclick="Clear">@T["person-picker.change"]</button>
         </div>
     }
     else
     {
-        <input class="kb-invoer" placeholder="@(State.HasAd ? "Zoek op naam, UPN of sAMAccountName" : "Zoek op naam of UPN")" @bind="search" @bind:event="oninput" />
+        <input class="kb-invoer" placeholder="@(State.HasAd ? T["person-picker.search.ad"] : T["person-picker.search"])" @bind="search" @bind:event="oninput" />
         @if (Results.Count > 0)
         {
             <ul class="kb-treffers">
                 @foreach (var p in Results)
                 {
-                    <li><button class="kb-link" @onclick="() => Choose(p)">@p.Name <span class="kb-zacht">@p.Upn &middot; @p.Source</span></button></li>
+                    <li><button class="kb-link" @onclick="() => Choose(p)">@p.Name <span class="kb-zacht">@p.Upn</span></button> <SystemTags Systems="p.Systems" Off="p.SystemsOff" /></li>
                 }
             </ul>
         }

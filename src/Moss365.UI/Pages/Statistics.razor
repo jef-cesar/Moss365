@@ -13,12 +13,17 @@
     <div class="kb-tegels">
         <Tile Kpi="Kpis.Active" />
         <Tile Kpi="Kpis.Disabled" />
-        <Tile Kpi="Kpis.Guests" />
+        @if (State.HasMicrosoft365) { <Tile Kpi="Kpis.Guests" /> }
         @if (State.HasAd && State.HasMicrosoft365)
         {
-            <Tile Kpi="Kpis.AdAndEntra" />
-            <Tile Kpi="Kpis.OnlyAd" />
-            <Tile Kpi="Kpis.OnlyEntra" />
+            @if (!State.HasGoogle) { <Tile Kpi="Kpis.AdAndEntra" /> }
+        }
+        @if (State.SeveralSystems)
+        {
+            @if (State.HasGoogle) { <Tile Kpi="Kpis.SeveralSystems" /> }
+            @if (State.HasAd) { <Tile Kpi="Kpis.OnlyAd" /> }
+            @if (State.HasMicrosoft365) { <Tile Kpi="Kpis.OnlyEntra" /> }
+            @if (State.HasGoogle) { <Tile Kpi="Kpis.OnlyGoogle" /> }
         }
         @if (State.HasMicrosoft365)
         {
@@ -26,31 +31,25 @@
             <Tile Kpi="Kpis.SignInAllowed" />
         }
     </div>
-    <p class="kb-zacht">
-        @T["statistics.shared-mailboxes-rooms-and-scheduling"]
-    </p>
+    @if (State.HasMicrosoft365) { <p class="kb-zacht">@T["statistics.shared-mailboxes-rooms-and-scheduling"]</p> }
 </section>
 
 @if (State.HasGoogle && State.Data.GoogleUsers.Count > 0)
 {
     var google = State.Data.GoogleUsers;
     <section class="kb-kaart">
-        <h2>@T["systems.google.name"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h2>
+        <h2>@T["systems.google.name"] <SystemTags Systems="Moss365.Core.Storage.TenantSystems.GoogleWorkspace" /></h2>
         <div class="kb-tegels">
-            <Tile Count="google.Count" Label="@T["google.stat.users"]" />
-            <Tile Count="google.Count(u => u.Suspended)" Label="@T["google.stat.suspended"]" />
-            <Tile Count="google.Count(u => u.IsAdmin)" Label="@T["google.stat.admins"]" />
+            <Tile Kpi="Kpis.GoogleAccounts" Label="@T["google.stat.users"]" />
+            <Tile Kpi="Kpis.GoogleSuspended" Label="@T["google.stat.suspended"]" />
+            <Tile Kpi="Kpis.GoogleAdmins" Label="@T["google.stat.admins"]" />
             <Tile Count="State.Data.GoogleRoles.Where(r => r.SuperAdmin).Select(r => r.UserId).Distinct().Count()" Label="@T["google.stat.super-admins"]" />
-            <Tile Count="google.Count(u => !u.Suspended && !u.TwoStepEnrolled)" Label="@T["google.stat.no-two-step"]" />
-            <Tile Count="State.Data.GoogleGroups.Count" Label="@T["google.stat.groups"]" />
-            <Tile Count="State.Data.GoogleResources.Count" Label="@T["google.stat.resources"]" Attention="false" />
+            <Tile Kpi="Kpis.GoogleWithoutTwoStep" Label="@T["google.stat.no-two-step"]" />
+            <Tile Count="State.Data.GoogleGroups.Count" Label="@T["google.stat.groups"]" Link="groepen" Attention="false" />
+            <Tile Count="State.Data.GoogleResources.Count" Label="@T["google.stat.resources"]" Link="rooms" Attention="false" />
             @if (State.Data.GoogleLicences.Count > 0)
             {
                 <Tile Count="Moss365.Core.Google.GoogleEditions.WithoutLicence(google, State.Data.GoogleLicences).Count" Label="@T["google.stat.without-licence"]" />
-            }
-            @if (State.HasAd || State.HasMicrosoft365)
-            {
-                <Tile Count="State.Data.Persons.Count(p => p.Google is not null && p.Ad is null && p.Entra is null)" Label="@T["google.stat.only-google"]" Link="koppelingen" />
             }
         </div>
         @if (State.Data.GoogleGroups.Any(g => g.WhoCanJoin.Length > 0))
@@ -136,10 +135,13 @@
             <Distribution Share="BiStatistics.PasswordAge(State.KpiSource, Division)" EmptyText="@T["statistics.no-active-ad-accounts"]" />
         </div>
         }
+        @if (State.HasAd || State.HasMicrosoft365)
+        {
         <div>
             <h3>@T["statistics.per-office"]</h3>
             <BarList Bars="PerOffice" />
         </div>
+        }
     </div>
     <h3>@T["statistics.new-accounts-per-month"]</h3>
     <ColumnChart Columns="BiStatistics.CreatedPerMonth(State.KpiSource, Division)" Title="@T["code.statistics.new-accounts-per-month-the"]" ColumnTitle="@T["period.month"]"
@@ -238,6 +240,8 @@
         </div>
     </section>
     }
+    @if (State.HasAd || State.HasMicrosoft365)
+    {
     <section class="kb-kaart">
         <h2>@T.Format("job-profile-editor.groups-0", s.Groups)</h2>
         <BarList Bars="s.GroupsPerKind" />
@@ -246,6 +250,7 @@
             <Tile Kpi="Kpis.EmptyGroups" />
         </div>
     </section>
+    }
 </div>
 
 @if (State.HasMicrosoft365)

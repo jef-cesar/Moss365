@@ -1,4 +1,5 @@
 using Moss365.Core.Localization;
+using Moss365.Core.Storage;
 using System.Globalization;
 using Moss365.Core.Inventory;
 using Moss365.Core.Changes;
@@ -174,6 +175,14 @@ public static class BiStatistics
         Kpis.Active, Kpis.Disabled, Kpis.Guests, Kpis.Inactive90, Kpis.NeverSignedIn, Kpis.WithoutMfa,
         Kpis.AdministratorsWithoutMfa, Kpis.PrivilegedAll, Kpis.SignInAllowed, Kpis.WithDirectPermissions, Kpis.EmptyGroups, Kpis.CaProblems,
     };
+
+    /// <summary>Whether an indicator says something for a tenant with these systems (U46): in one with only Google there are
+    /// no guests, no MFA of Entra and no shared mailboxes.</summary>
+    public static bool Fits(Kpi k, TenantSystems systems)
+        => k == Kpis.PrivilegedAll ? systems.HasAd()
+            : k == Kpis.EmptyGroups ? systems.HasAd() || systems.HasMicrosoft365()
+            : k == Kpis.Guests || k == Kpis.WithoutMfa || k == Kpis.AdministratorsWithoutMfa || k == Kpis.SignInAllowed || k == Kpis.WithDirectPermissions || k == Kpis.CaProblems ? systems.HasMicrosoft365()
+            : true;
 
     /// <summary>Today's snapshot: every fixed KPI except those of the change log (that has its own series).</summary>
     public static IReadOnlyDictionary<string, int> Snapshot(KpiSource b)

@@ -1,0 +1,80 @@
+@page "/google-bron/{Id}"
+@inherits RefreshingPage
+@using Moss365.Core.Google
+@* One calendar resource of Google Workspace (G2; a page of its own since U46: the list is Rooms): the name, the
+   capacity, the floor and the description, each change a plan with undo. *@
+
+@if (resource is null)
+{
+    <h1>@T["google.resource.not-found"]</h1>
+    <p><a href="rooms">@T["google.resource.back"]</a></p>
+}
+else
+{
+    <h1>@resource.Name <PlatformLabel Platform="Platform.GoogleWorkspace" /></h1>
+    <p class="kb-zacht">@resource.Email@(resource.Category.Length > 0 ? " · " + resource.Category : string.Empty)@(resource.Building.Length > 0 ? " · " + resource.Building : string.Empty)</p>
+
+    <section class="kb-kaart" id="google-bron-gegevens">
+        <h2>@T["new-mailbox.details"]</h2>
+        <div class="kb-raster">
+            <label>@T["google.resource.name"] <input class="kb-invoer" value="@name" @oninput="e => name = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage)" aria-label="@T["google.resource.name"]" /></label>
+            <label>@T["google.resource.capacity"] <input class="kb-invoer" type="number" min="0" value="@capacity" @oninput="e => capacity = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage)" aria-label="@T["google.resource.capacity"]" /></label>
+            <label>@T["google.resource.floor"] <input class="kb-invoer" value="@floor" @oninput="e => floor = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage)" aria-label="@T["google.resource.floor"]" /></label>
+            <label>@T["google.resource.description"] <input class="kb-invoer" value="@description" @oninput="e => description = e.Value?.ToString() ?? string.Empty" disabled="@(!CanManage)" aria-label="@T["google.resource.description"]" /></label>
+        </div>
+        @if (CanManage)
+        {
+            <div class="kb-filters"><button class="kb-knop kb-primair" @onclick="MakePlan">@T["bulk-tasks.make-plan"]</button></div>
+        }
+    </section>
+
+    @foreach (var e in errors) { <div class="kb-melding kb-fout">@e</div> }
+
+    @if (plan is not null)
+    {
+        <PlanView Plan="plan" Context="@($"Google {resource.Name}")" Title="@T["systems.google.name"]" />
+    }
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private GoogleResource? resource;
+    private string? loaded;
+    private string name = string.Empty;
+    private string capacity = string.Empty;
+    private string floor = string.Empty;
+    private string description = string.Empty;
+    private IReadOnlyList<Change>? plan;
+    private IReadOnlyList<string> errors = Array.Empty<string>();
+
+    private bool CanManage => !State.IsHistoric && State.Can(Permission.Manage);
+
+    protected override void OnParametersSet()
+    {
+        resource = State.Data.GoogleResources.FirstOrDefault(r => r.Id == Id);
+        if (resource is { } r && loaded != Id)
+        {
+            loaded = Id;
+            (name, floor, description) = (r.Name, r.Floor, r.Description);
+            capacity = r.Capacity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            plan = null;
+            errors = Array.Empty<string>();
+        }
+    }
+
+    private void MakePlan()
+    {
+        var text = capacity.Trim();
+        if (text.Length > 0 && !int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _))
+        {
+            errors = new[] { T.Format("attribute.invalid", T["google.resource.capacity"]) };
+            plan = null;
+            return;
+        }
+
+        var outcome = GoogleGroupPlans.EditResource(resource!, new GoogleResourceDesired(name, text.Length > 0 ? int.Parse(text, System.Globalization.CultureInfo.InvariantCulture) : null, floor, description, ClearCapacity: text.Length == 0));
+        errors = outcome.Errors;
+        plan = outcome.Plan.Count > 0 ? outcome.Plan : null;
+    }
+}

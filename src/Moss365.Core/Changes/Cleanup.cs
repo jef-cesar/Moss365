@@ -1,6 +1,7 @@
 using System.Globalization;
 using Moss365.Core.Analysis;
 using Moss365.Core.Configuration;
+using Moss365.Core.Google;
 using Moss365.Core.Inventory;
 using Moss365.Core.Localization;
 
@@ -44,7 +45,7 @@ public static class CleanupPlans
             .ToList();
     }
 
-    public static PlanOutcome Plan(InventoryData d, CleanupKind kind, IEnumerable<Person> selected, DateOnly date)
+    public static PlanOutcome Plan(InventoryData d, CleanupKind kind, IEnumerable<Person> selected, DateOnly date, GoogleSource? google = null)
     {
         var list = selected.ToList();
         if (kind == CleanupKind.Guests)
@@ -97,9 +98,27 @@ public static class CleanupPlans
                     NewValue = "uitgeschakeld",
                 });
             }
-            else
+            else if (p.Entra is not null)
             {
                 errors.Add(Texts.T.Format("code.cleanup.synchronised-account-without-ad-data", p.Name));
+            }
+
+            // U46: an account of Google that stands on its own is suspended; one that follows goes along by itself
+            if (google is not null && p.Google is { Suspended: false } account)
+            {
+                if (GooglePlans.Followed(google).Contains(GooglePlans.Suspended))
+                {
+                    if (p.Ad is null && p.Entra is null)
+                    {
+                        errors.Add(Texts.T.Format("offboarding.google.follows", account.PrimaryEmail, Platforms.Name(google.FollowsFrom!.Value)));
+                    }
+                }
+                else
+                {
+                    var outcome = GooglePlans.Edit(d, account, new GoogleUserDesired(Suspended: true), google);
+                    plan.AddRange(outcome.Plan);
+                    errors.AddRange(outcome.Errors);
+                }
             }
         }
 
@@ -116,7 +135,7 @@ public static class CleanupPlans
         var status = results.ToDictionary(r => r.ChangeId);
         string Result(Person p)
         {
-            var own = plan.Where(w => w.Target == p.Ad?.DistinguishedName || w.Target == p.Entra?.Id)
+            var own = plan.Where(w => w.Target == p.Ad?.DistinguishedName || w.Target == p.Entra?.Id || w.Target == p.Google?.Id)
                 .Select(w => status.TryGetValue(w.Id, out var r) ? r : null)
                 .ToList();
             if (own.Count == 0)
@@ -135,7 +154,7 @@ public static class CleanupPlans
             new[] { "cleanup.name", "UPN", "cleanup.source", "cleanup.last-sign-in", "cleanup.created", "cleanup.privileged", "cleanup.decision", "cleanup.result", "cleanup.threshold", "cleanup.checked-by", "cleanup.date" }.Select(h => h.Contains('.') ? Texts.T[h] : h).ToArray(),
             candidates.Select(k => new[]
             {
-                k.Person.Name, k.Person.Upn, k.Person.Source,
+                k.Person.Name, k.Person.Upn, k.Person.IsGuest ? Person.SourceName(k.Person.Source) : Platforms.Tags(k.Person.Systems),
                 k.LastSignIn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? Texts.T["cleanup.never"],
                 k.Created?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 k.Privileged ? Texts.T["cleanup.yes"] : string.Empty,
@@ -149,7 +168,7 @@ public static class CleanupPlans
 
     private static DateTime? Created(Person p)
     {
-        foreach (var t in new[] { p.Ad?.WhenCreated, p.Entra?.CreatedDateTime })
+        foreach (var t in new[] { p.Ad?.WhenCreated, p.Entra?.CreatedDateTime, p.Google?.CreationTime })
         {
             if (DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
             {

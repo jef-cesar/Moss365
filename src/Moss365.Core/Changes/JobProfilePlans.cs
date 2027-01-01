@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Moss365.Core.Analysis;
 using Moss365.Core.Configuration;
+using Moss365.Core.Google;
 using Moss365.Core.Inventory;
 using Moss365.Core.Localization;
 
@@ -12,6 +13,9 @@ public enum ProfileItemKind
     Mailbox,
     Licence,
     Attribute,
+
+    /// <summary>A group of Google Workspace, by its address (U46).</summary>
+    GoogleGroup,
 }
 
 public enum ProfileStatus
@@ -30,6 +34,10 @@ public enum ProfileStatus
 
     /// <summary>The app cannot give it (dynamic or privileged group, no AD object, ...).</summary>
     NotPossible,
+
+    /// <summary>A group of Google whose members were not read yet (U46); applying the profile adds it, which changes nothing
+    /// for who is a member already.</summary>
+    NotRead,
 }
 
 /// <summary>One line of the comparison of a person with a job profile.</summary>
@@ -38,6 +46,7 @@ public sealed record ProfileItem(ProfileItemKind Kind, string Name, ProfileStatu
     public string KindText => Kind switch
     {
         ProfileItemKind.Group => Texts.T["word.group"],
+        ProfileItemKind.GoogleGroup => Texts.T["group.kind.google"],
         ProfileItemKind.Mailbox => Texts.T["code.job-profile-plans.shared-mailbox"],
         ProfileItemKind.Licence => Texts.T["licences.licence"],
         _ => Texts.T["code.job-profile-plans.attribute"],
@@ -49,6 +58,7 @@ public sealed record ProfileItem(ProfileItemKind Kind, string Name, ProfileStatu
         ProfileStatus.Missing => Texts.T["job-profiles.missing"],
         ProfileStatus.Extra => Texts.T["licences.more-than-the-profile"],
         ProfileStatus.NotFound => Texts.T["routes.notfound"],
+        ProfileStatus.NotRead => Texts.T["job-profiles.not-read"],
         _ => Texts.T["code.job-profile-plans.not-possible"],
     };
 }
@@ -71,7 +81,7 @@ public static class JobProfilePlans
                ?? d.Index.Groups.FirstOrDefault(g => Same(g.Ad?.SamAccountName, n) || Same(g.Ad?.Name, n) || Same(g.Exo?.DisplayName, n));
     }
 
-    public static IReadOnlyList<ProfileItem> Compare(InventoryData d, OrganisationConfig config, JobProfile profile, Person p)
+    public static IReadOnlyList<ProfileItem> Compare(InventoryData d, OrganisationConfig config, JobProfile profile, Person p, GoogleProfile? google = null)
     {
         var index = d.Index;
         var items = new List<ProfileItem>();
@@ -125,6 +135,10 @@ public static class JobProfilePlans
             {
                 items.Add(new(ProfileItemKind.Mailbox, mb.DisplayName, ProfileStatus.Has));
             }
+            else if (p.Ad is null && p.Entra is null)
+            {
+                items.Add(new(ProfileItemKind.Mailbox, mb.DisplayName, ProfileStatus.NotPossible, Texts.T["code.job-profile-plans.no-entra-account-not-synchronised"]));
+            }
             else if (index.AccessGroupOf(mb) is null)
             {
                 items.Add(new(ProfileItemKind.Mailbox, mb.DisplayName, ProfileStatus.NotPossible, Texts.T.Format("code.job-profile-plans.no-access-group-yet", ObjectIndex.ExpectedAccessGroup(mb))));
@@ -162,10 +176,23 @@ public static class JobProfilePlans
             items.Add(new(ProfileItemKind.Licence, sku, ProfileStatus.Extra, Texts.T["code.job-profile-plans.you-remove-it-at-the"]));
         }
 
-        var current = UserDesired.Of(p);
+        if (google is not null)
+        {
+            items.AddRange(CompareGoogle(d, profile, p, google));
+        }
+
+        // Who is only in Google (U46): Moss365 knows the department there, the other attributes of a profile it does not
+        var onlyGoogle = p.Ad is null && p.Entra is null && p.Google is not null;
+        var current = onlyGoogle ? new UserDesired { Department = p.Google!.Department } : UserDesired.Of(p);
         foreach (var (field, wanted, now, adOnly) in Attributes(profile, current))
         {
             var name = Texts.T["attribute." + field.ToLowerInvariant()];
+            if (onlyGoogle && field != nameof(UserDesired.Department))
+            {
+                items.Add(new(ProfileItemKind.Attribute, $"{name}: {wanted}", ProfileStatus.NotPossible, Texts.T["job-profiles.not-in-google"]));
+                continue;
+            }
+
             if (Same(Normalise(wanted), Normalise(now)))
             {
                 items.Add(new(ProfileItemKind.Attribute, $"{name}: {wanted}", ProfileStatus.Has));
@@ -183,11 +210,57 @@ public static class JobProfilePlans
         return items;
     }
 
+    private static bool InGoogle(GoogleProfile google, GoogleGroup g) => google.Groups?.Any(m => m.Group.Id == g.Id) == true;
+
+    private static GoogleGroup? FindGoogleGroup(InventoryData d, string address) => d.GoogleGroups.FirstOrDefault(g => Same(g.Email, address.Trim()));
+
+    /// <summary>The groups and the organisational unit in Google (U46).</summary>
+    private static IEnumerable<ProfileItem> CompareGoogle(InventoryData d, JobProfile profile, Person p, GoogleProfile google)
+    {
+        foreach (var address in profile.GoogleGroups.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (FindGoogleGroup(d, address) is not { } g)
+            {
+                yield return new(ProfileItemKind.GoogleGroup, address, ProfileStatus.NotFound, Texts.T["code.job-profile-plans.this-group-does-not-exist"]);
+            }
+            else if (InGoogle(google, g))
+            {
+                yield return new(ProfileItemKind.GoogleGroup, g.Email, ProfileStatus.Has);
+            }
+            else if (p.Google is null)
+            {
+                yield return new(ProfileItemKind.GoogleGroup, g.Email, ProfileStatus.NotPossible, Texts.T.Format("google.group.no-account", p.Name));
+            }
+            else if (google.GroupsFollow is { } from)
+            {
+                yield return new(ProfileItemKind.GoogleGroup, g.Email, ProfileStatus.NotPossible, Texts.T.Format("google.group.members-follow", Platforms.Name(from)));
+            }
+            else
+            {
+                yield return new(ProfileItemKind.GoogleGroup, g.Email, google.Groups is null ? ProfileStatus.NotRead : ProfileStatus.Missing);
+            }
+        }
+
+        foreach (var m in (google.Groups ?? Array.Empty<GoogleMembership>()).Where(m => !profile.GoogleGroups.Any(a => Same(a.Trim(), m.Group.Email))).OrderBy(m => m.Group.Email, StringComparer.OrdinalIgnoreCase))
+        {
+            yield return new(ProfileItemKind.GoogleGroup, m.Group.Email, ProfileStatus.Extra, m.Member.Role == GoogleGroupPlans.Member ? string.Empty : GoogleGroupPlans.Name(m.Member.Role));
+        }
+
+        if (profile.GoogleOrgUnit is { Length: > 0 } ou && p.Google is { } account)
+        {
+            var name = $"{GooglePlans.FieldName(GooglePlans.OrgUnitPath)}: {ou}";
+            yield return Same(account.OrgUnitPath, ou) ? new(ProfileItemKind.Attribute, name, ProfileStatus.Has)
+                : GooglePlans.Followed(google.Source).Contains(GooglePlans.OrgUnitPath)
+                    ? new(ProfileItemKind.Attribute, name, ProfileStatus.NotPossible, Texts.T.Format("google.follows", GooglePlans.FieldName(GooglePlans.OrgUnitPath), Platforms.Name(google.Source.FollowsFrom!.Value)))
+                    : new(ProfileItemKind.Attribute, name, ProfileStatus.Missing, Texts.T.Format("plan.now.value", account.OrgUnitPath));
+        }
+    }
+
     /// <summary>
     /// The plan that gives the person what the profile says. What is more than the profile (groups, mailbox access) is
     /// added unticked when <paramref name="removeExtras"/> is on; licences are never removed here.
     /// </summary>
-    public static PlanOutcome Apply(InventoryData d, OrganisationConfig config, JobProfile profile, Person p, bool removeExtras, HybridContext? hybrid = null)
+    public static PlanOutcome Apply(InventoryData d, OrganisationConfig config, JobProfile profile, Person p, bool removeExtras, HybridContext? hybrid = null, GoogleProfile? google = null)
     {
         if (p.IsGuest)
         {
@@ -199,7 +272,8 @@ public static class JobProfilePlans
         var plan = new List<Change>();
         var errors = new List<string>();
         var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = Compare(d, config, profile, p);
+        var items = Compare(d, config, profile, p, google);
+        var onlyGoogle = p.Ad is null && p.Entra is null && p.Google is not null;
 
         foreach (var item in items.Where(i => i.Kind == ProfileItemKind.Group && i.Status == ProfileStatus.Missing))
         {
@@ -257,12 +331,28 @@ public static class JobProfilePlans
             }
         }
 
+        if (google is not null && p.Google is { } account)
+        {
+            foreach (var item in items.Where(i => i.Kind == ProfileItemKind.GoogleGroup && i.Status is ProfileStatus.Missing or ProfileStatus.NotRead))
+            {
+                if (FindGoogleGroup(d, item.Name) is { } g)
+                {
+                    Collect(GoogleGroupPlans.AddMember(d, g, account.PrimaryEmail, GoogleGroupPlans.Member, null, google.Domains, google.GroupsFollow), plan, errors);
+                }
+            }
+
+            var followed = GooglePlans.Followed(google.Source);
+            var wantedUnit = profile.GoogleOrgUnit is { Length: > 0 } ou && !followed.Contains(GooglePlans.OrgUnitPath) ? ou : null;
+            var wantedDepartment = onlyGoogle && !string.IsNullOrWhiteSpace(profile.Department) ? profile.Department.Trim() : null;
+            Collect(GooglePlans.Edit(d, account, new GoogleUserDesired(Department: wantedDepartment, OrgUnitPath: wantedUnit), google.Source), plan, errors);
+        }
+
         var desired = new UserDesired();
         var any = false;
-        var current = UserDesired.Of(p);
+        var current = onlyGoogle ? new UserDesired() : UserDesired.Of(p);
         foreach (var (name, wanted, now, adOnly) in Attributes(profile, current))
         {
-            if (Same(Normalise(wanted), Normalise(now)) || (adOnly && !AttributePlans.ViaAd(p)))
+            if (onlyGoogle || Same(Normalise(wanted), Normalise(now)) || (adOnly && !AttributePlans.ViaAd(p)))
             {
                 continue;
             }
@@ -289,6 +379,8 @@ public static class JobProfilePlans
                 var outcome = item.Kind switch
                 {
                     ProfileItemKind.Group when index.GroupsOf(p).FirstOrDefault(g => g.Name == item.Name) is { } g => GroupPlans.RemoveMember(d, g, who),
+                    ProfileItemKind.GoogleGroup when google?.Groups?.FirstOrDefault(m => m.Group.Email == item.Name) is { } m
+                        => GoogleGroupPlans.RemoveMember(m.Group, m.Member, m.LastOwner ? new[] { m.Member } : null, google.GroupsFollow),
                     ProfileItemKind.Mailbox when index.MailboxPermissionsOf(p).FirstOrDefault(r => r.Mailbox.DisplayName == item.Name) is { } r => MailboxPlans.RemoveAccess(d, r.Mailbox, p),
                     _ => null,
                 };
@@ -312,7 +404,7 @@ public static class JobProfilePlans
     }
 
     /// <summary>A new profile with what this person has: the start of a profile, to check and clean up.</summary>
-    public static JobProfile FromPerson(InventoryData d, OrganisationConfig config, Person p, string name)
+    public static JobProfile FromPerson(InventoryData d, OrganisationConfig config, Person p, string name, IReadOnlyList<GoogleMembership>? google = null)
     {
         var index = d.Index;
         var mailboxes = index.MailboxPermissionsOf(p).Select(r => r.Mailbox).DistinctBy(m => m.Smtp, StringComparer.OrdinalIgnoreCase).ToList();
@@ -328,7 +420,9 @@ public static class JobProfilePlans
             Mailboxes = mailboxes.Select(m => m.Smtp).OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList(),
             Licences = (p.Entra?.Licences ?? Array.Empty<string>()).ToList(),
             JobTitle = Empty(current.JobTitle),
-            Department = Empty(current.Department),
+            Department = Empty(current.Department) ?? (p.Ad is null && p.Entra is null ? Empty(p.Google?.Department) : null),
+            GoogleGroups = (google ?? Array.Empty<GoogleMembership>()).Select(m => m.Group.Email).Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            GoogleOrgUnit = p.Google?.OrgUnitPath is { Length: > 1 } unit ? unit : null,
             Office = Empty(current.Office),
             LogonScript = Empty(current.LogonScript),
         };

@@ -23,6 +23,11 @@ else
         @if (groupValue.Ad is { } bev && Moss365.Core.Analysis.MirrorUser.IsPrivileged(bev)) { <span class="kb-label kb-rood">@T["group-detail.privileged"]</span> }
     </p>
 
+    @if (State.HasGoogle && GroupRow.GoogleOf(State.Data, groupValue) is { } inGoogle)
+    {
+        <p>@T["groups.also-in"] <SystemTags Systems="Moss365.Core.Storage.TenantSystems.GoogleWorkspace" /> <a class="kb-obj kb-obj-group" href="@GroupRow.GoogleRoute(inGoogle)">@(inGoogle.Name.Length > 0 ? inGoogle.Name : inGoogle.Email)</a></p>
+    }
+
     <div class="kb-kolommen">
         <section class="kb-kaart">
             <h2>@T["new-mailbox.details"]</h2>

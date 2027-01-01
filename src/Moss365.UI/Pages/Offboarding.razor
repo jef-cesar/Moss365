@@ -10,7 +10,7 @@
 <h1>@T["menu.uitstroom"]</h1>
 
 <p class="kb-zacht">
-    @if (State.HasAd)
+    @if (State.HasAd && (person is null || person.Ad is not null))
     {
         @Html("offboarding.moved", State.Config.Offboarding?.Ou ?? T["offboarding.noou"])
     }
@@ -36,16 +36,16 @@
         </div>
         <div class="kb-keuzelijst">
             <label><input type="checkbox" @bind="options.Disable" @bind:after="Clear" /> @T["offboarding.disable-account"]</label>
-            @if (State.HasAd)
+            @if (person.Ad is not null)
             {
                 <label><input type="checkbox" @bind="options.CompleteDescription" @bind:after="Clear" /> @T["offboarding.put-the-date-in-the"]</label>
                 <label><input type="checkbox" @bind="options.Move" @bind:after="Clear" /> @T["offboarding.move-to-the-offboarding-ou"]</label>
             }
-            <label><input type="checkbox" @bind="options.RevokeSessions" @bind:after="Clear" /> @T["offboarding.revoke-sign-in-sessions"]</label>
-            @if (State.HasAd) { <label><input type="checkbox" @bind="options.AdRemoveGroups" @bind:after="Clear" /> @T["offboarding.remove-from-all-ad-groups"]</label> }
-            <label><input type="checkbox" @bind="options.RemoveCloudGroups" @bind:after="Clear" /> @T["offboarding.remove-from-all-cloud-groups"]</label>
+            @if (InCloud) { <label><input type="checkbox" @bind="options.RevokeSessions" @bind:after="Clear" /> @T["offboarding.revoke-sign-in-sessions"]</label> }
+            @if (person.Ad is not null) { <label><input type="checkbox" @bind="options.AdRemoveGroups" @bind:after="Clear" /> @T["offboarding.remove-from-all-ad-groups"]</label> }
+            @if (InCloud) { <label><input type="checkbox" @bind="options.RemoveCloudGroups" @bind:after="Clear" /> @T[person.Google is null ? "offboarding.remove-from-all-cloud-groups" : person.Entra is null ? "offboarding.remove-google-groups" : "offboarding.remove-cloud-and-google-groups"]</label> }
             @if (person.Entra is not null) { <label><input type="checkbox" @bind="options.ToSharedMailbox" @bind:after="Clear" /> @T["offboarding.convert-mailbox-to-a-shared"]</label> }
-            <label><input type="checkbox" @bind="options.RemoveLicences" @bind:after="Clear" /> @T["offboarding.remove-licences"]</label>
+            @if (InCloud) { <label><input type="checkbox" @bind="options.RemoveLicences" @bind:after="Clear" /> @T["offboarding.remove-licences"]</label> }
         </div>
         <h3>@T["offboarding.mail-and-data"] @if (MailPlatform is { } where) { <PlatformLabel Platform="where" /> }</h3>
         <div id="opvolger">
@@ -169,6 +169,9 @@
     private DateTimeOffset? rest;
     private bool busy;
     private int round;
+
+    /// <summary>In Entra, in Google, or on the way there: an account of AD in a tenant with Microsoft 365.</summary>
+    private bool InCloud => person is { } p && (p.Entra is not null || p.Google is not null || State.HasMicrosoft365);
 
     private static IEnumerable<Platform> PlatformsOf(Person p)
     {

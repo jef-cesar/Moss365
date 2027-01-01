@@ -4,7 +4,7 @@ namespace Moss365.UI.Services;
 
 public static class Searcher
 {
-    /// <summary>Searches in name, UPN, sAMAccountName, e-mail and department; all words must occur.</summary>
+    /// <summary>Searches in name, UPN, sAMAccountName, e-mail (also the addresses in Google) and department; all words must occur.</summary>
     public static IEnumerable<Person> Find(IEnumerable<Person> persons, string? text, bool withGuests)
     {
         var words = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -21,7 +21,8 @@ public static class Searcher
                 continue;
             }
 
-            var haystack = string.Join(' ', p.Name, p.Upn, p.Ad?.SamAccountName, p.Ad?.EmailAddress, p.Entra?.Mail, p.Department);
+            var haystack = string.Join(' ', p.Name, p.Upn, p.Ad?.SamAccountName, p.Ad?.EmailAddress, p.Entra?.Mail, p.Department,
+                p.Google?.Name, p.Google?.PrimaryEmail, p.Google is null ? null : string.Join(' ', p.Google.Aliases));
             if (words.All(w => haystack.Contains(w, StringComparison.OrdinalIgnoreCase)))
             {
                 yield return p;

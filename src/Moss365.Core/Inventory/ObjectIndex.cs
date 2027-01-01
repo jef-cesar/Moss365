@@ -22,6 +22,7 @@ public sealed record ObjectRef(ObjectKind Kind, string Key, string Name, string 
     public string? Route => Kind switch
     {
         ObjectKind.User => "gebruiker/" + Uri.EscapeDataString(Key),
+        ObjectKind.Group when Key.StartsWith(GroupRow.GooglePrefix, StringComparison.Ordinal) => "google-groep/" + Uri.EscapeDataString(Key[GroupRow.GooglePrefix.Length..]),
         ObjectKind.Group => "groep/" + Uri.EscapeDataString(Key),
         ObjectKind.Mailbox => "postvak/" + Uri.EscapeDataString(Key),
         ObjectKind.Room => "room/" + Uri.EscapeDataString(Key),

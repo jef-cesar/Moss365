@@ -218,6 +218,16 @@ public static class GoogleGroupPlans
         });
     }
 
+    /// <summary>Persons as ordinary members of groups of Google (U46), for the bulk tasks; someone without an account there is
+    /// a message. Google answers "already a member" for who is in the group, and that is fine.</summary>
+    public static PlanOutcome AddPersons(InventoryData data, IEnumerable<GoogleGroup> groups, IEnumerable<Person> persons, IReadOnlyList<string> domains, Platform? followsFrom)
+    {
+        var people = persons.ToList();
+        var outcomes = people.Where(p => p.Google is null).Select(p => PlanOutcome.Error(Texts.T.Format("google.group.no-account", p.Name)))
+            .Concat(groups.SelectMany(g => people.Where(p => p.Google is not null).Select(p => AddMember(data, g, p.Google!.PrimaryEmail, Member, null, domains, followsFrom)))).ToList();
+        return PlanOutcome.Of(outcomes.SelectMany(o => o.Plan), outcomes.SelectMany(o => o.Errors).Distinct());
+    }
+
     /// <summary>A member out of the group; the role goes along, so that undo puts it back as it was.</summary>
     public static PlanOutcome RemoveMember(GoogleGroup group, GoogleMember member, IReadOnlyList<GoogleMember>? members, Platform? followsFrom)
     {

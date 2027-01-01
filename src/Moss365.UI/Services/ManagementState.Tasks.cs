@@ -36,8 +36,11 @@ public sealed partial class ManagementState
 
     public bool TaskBusy => Job?.Busy == true;
 
-    /// <summary>Per part ("AD", "Entra", "Rooms", "Postvakken") when it was fully loaded live.</summary>
-    /// <summary>A copy: background steps change the list while a screen reads it.</summary>
+    /// <summary>The parts of this tenant that are read live, in the order of the screens (U46: Google too).</summary>
+    public IReadOnlyList<string> LiveParts
+        => new[] { ("AD", HasAd), ("Entra", HasMicrosoft365), ("Rooms", HasMicrosoft365), ("Postvakken", HasMicrosoft365), ("Google", HasGoogle) }.Where(x => x.Item2).Select(x => x.Item1).ToList();
+
+    /// <summary>Per part (<see cref="LiveParts"/>) when it was fully loaded live. A copy: background steps change the list while a screen reads it.</summary>
     public IReadOnlyDictionary<string, DateTime> LiveOn
     {
         get
@@ -99,7 +102,7 @@ public sealed partial class ManagementState
         {
             ObjectKind.Mailbox => (new[] { "Postvakken" }, InventoryLoader.ExoMailboxes),
             ObjectKind.Room => (new[] { "Rooms" }, InventoryLoader.ExoRooms),
-            _ => (new[] { "AD", "Entra" }, InventoryLoader.AdUsers),
+            _ => (new[] { "AD", "Entra", "Google" }, HasAd ? InventoryLoader.AdUsers : HasMicrosoft365 ? InventoryLoader.EntraUsers : InventoryLoader.GoogleUsersFile),
         };
         var liveOn = LiveOn;
         var live = share.Where(liveOn.ContainsKey).Select(d => $"{d} live om {liveOn[d]:HH:mm}").ToList();
@@ -253,7 +256,7 @@ public sealed partial class ManagementState
                 }
             }
 
-            if (steps.Count == 0)
+            if (steps.Count == 0 && !(kind == LoadKind.Everything && EffectiveSettings.GoogleFilled && !_readingWithoutWindow))
             {
                 Error = Texts.T["code.management-state-tasks.fill-in-the-ad-and"];
                 Changed?.Invoke();
@@ -377,6 +380,9 @@ public sealed partial class ManagementState
     {
         var list = objects.ToList();
         var targets = RefreshTargets.For(Data, list);
+
+        // U46: the account in Google too; for who also has another account only without asking to sign in
+        targets.Google |= HasGoogle && list.Any(r => r.Kind == ObjectKind.User && Data.SearchPerson(r.Key) is { Google: not null } p && (GoogleSignedIn || (p.Ad is null && p.Entra is null)));
         return StartRefresh(targets, list.Count == 1 ? Texts.T.Format("code.management-state-tasks.refresh", list[0].Name) : Texts.T.Format("code.management-state-tasks.refresh-2", targets.Count));
     }
 

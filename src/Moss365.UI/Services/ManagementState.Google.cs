@@ -17,6 +17,31 @@ public sealed partial class ManagementState
     /// <summary>The domains of Google Workspace of this tenant, the domain of the settings first.</summary>
     public IReadOnlyList<string> GoogleDomains => GooglePlans.Domains(Data, EffectiveSettings.GoogleDomain);
 
+    // U46: the groups of persons in Google, read on demand and only in memory for a while (never in a snapshot)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset Read, IReadOnlyList<GoogleMembership> Groups)> _googleGroupsOf = new(StringComparer.Ordinal);
+    private static readonly TimeSpan GoogleGroupsFresh = TimeSpan.FromMinutes(15);
+
+    /// <summary>The groups of this person in Google when they were read a moment ago, or null.</summary>
+    public IReadOnlyList<GoogleMembership>? GoogleGroupsKnown(Person? person)
+        => !IsHistoric && HasGoogle && person?.Google is { } user && _googleGroupsOf.TryGetValue(user.Id, out var kept) && DateTimeOffset.Now - kept.Read < GoogleGroupsFresh ? kept.Groups : null;
+
+    /// <summary>Reads the groups of a Google user for <see cref="GoogleGroupsKnown"/>; returns why not, or null.</summary>
+    public async Task<string?> ReadGoogleGroupsAsync(GoogleUser user, CancellationToken cancel = default)
+    {
+        var (groups, note) = await ReadGoogleGroupsOfAsync(user, cancel);
+        if (groups is null)
+        {
+            return note ?? Texts.T["google.not-available"];
+        }
+
+        _googleGroupsOf[user.Id] = (DateTimeOffset.Now, groups);
+        return null;
+    }
+
+    /// <summary>What comparing a person with a job profile needs to know of Google; null for a tenant without Google.</summary>
+    public GoogleProfile? GoogleProfileOf(Person? person)
+        => HasGoogle ? new GoogleProfile(GoogleGroupsKnown(person), GoogleUserSource, GoogleGroupsFollow, GoogleDomains) : null;
+
     /// <summary>The parts of Google that are on (licences, group settings, alerts, Gmail settings).</summary>
     public IReadOnlyList<string> GoogleParts => EffectiveSettings.GoogleParts;
 

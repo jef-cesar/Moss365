@@ -21,6 +21,10 @@ public static class DataQuality
 {
     public const string NoDepartment = "(geen dienst)";
 
+    /// <summary>Of who is only in Google (U46) Moss365 knows the name and the department, and nothing of the rest: those
+    /// persons do not count, or a tenant with Google would always score badly.</summary>
+    public static IReadOnlyList<Person> Counted(KpiSource source) => source.Active.Where(p => p.Ad is not null || p.Entra is not null).ToList();
+
     public static bool HasJobTitle(Person p) => First(p.Ad?.Title, p.Entra?.JobTitle).Length > 0;
     public static bool HasOffice(Person p) => First(p.Ad?.Office, p.Entra?.OfficeLocation).Length > 0;
     public static bool HasManager(Person p) => First(p.Ad?.Manager, p.Entra?.ManagerId).Length > 0;
@@ -45,11 +49,12 @@ public static class DataQuality
         static QualityRow Row(string name, IReadOnlyCollection<Person> people) => new(name, people.Count,
             people.Count(HasJobTitle), people.Count(HasOffice), people.Count(HasManager), people.Count(HasPhone), people.Count(HasDepartment));
 
-        var rows = source.Active.GroupBy(p => p.Department.Length > 0 ? p.Department : NoDepartment, StringComparer.CurrentCultureIgnoreCase)
+        var counted = Counted(source);
+        var rows = counted.GroupBy(p => p.Department.Length > 0 ? p.Department : NoDepartment, StringComparer.CurrentCultureIgnoreCase)
             .Select(g => Row(g.Key, g.ToList()))
             .OrderBy(r => r.Score).ThenBy(r => r.Department, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        rows.Add(Row(Texts.T["report.total"], source.Active));
+        rows.Add(Row(Texts.T["report.total"], counted));
         return rows;
     }
 

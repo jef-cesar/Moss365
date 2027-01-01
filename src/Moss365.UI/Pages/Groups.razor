@@ -4,11 +4,16 @@
 
 <div class="kb-titelbalk">
     <h1>@T["menu.groepen"]</h1>
-    @if (State.Can(Permission.Manage)) { <a class="kb-knop kb-primair" href="groepen/nieuw">@T["groups.new-group"]</a> }
+    @if (State.Can(Permission.Manage) && (State.HasAd || State.HasMicrosoft365)) { <a class="kb-knop kb-primair" href="groepen/nieuw">@T["groups.new-group"]</a> }
 </div>
 
 <p class="kb-zacht">
-    @if (State.HasAd && State.HasMicrosoft365)
+    @if (State.HasGoogle)
+    {
+        <text>@(State.SeveralSystems ? T["groups.intro.tags"] : T.Format("google.groups.intro", State.Data.GoogleGroups.Count))</text>
+        @if (State.GoogleGroupsFollow is { } from) { <text> @T.Format("google.group.members-follow", Platforms.Name(from))</text> }
+    }
+    else if (State.HasAd && State.HasMicrosoft365)
     {
         <text>@T["groups.all-groups-from-ad-entra"]</text>
     }
@@ -34,7 +39,8 @@
 <KpiFilter Kpi="ActiveKpi" Count="KpiRows.Count" Shown="Items.Count" Cleared="() => z.Kpi = null" />
 
 <div class="kb-filters kb-plak">
-    <input class="kb-invoer kb-breed" placeholder="@(State.HasAd ? "Zoek op naam, adres of sAMAccountName" : "Zoek op naam of adres")" @bind="z.Find" @bind:event="oninput" aria-label="@T["nav.search"]" />
+    <input class="kb-invoer kb-breed" placeholder="@(State.HasAd ? T["groups.search.ad"] : T["groups.search"])" @bind="z.Find" @bind:event="oninput" aria-label="@T["nav.search"]" />
+    @if (ActiveKpi is null) { <SystemSelect @bind-Value="z.Where" /> }
 </div>
 
 <KbTable Id="groepen" Items="Items" Columns="columns" Selectable KeyOf="g => g.Key" SelectionChanged="_ => { }" DefaultSorting="naam" CountText="@T.Format("count.groups", Items.Count)" />
@@ -43,7 +49,7 @@
 
 @code {
     /// <summary>Search term and filters, kept while the app is open (Back, Forward, menu).</summary>
-    private sealed class Search { public string Find { get; set; } = string.Empty; public string? Kind { get; set; } public string? Kpi { get; set; } }
+    private sealed class Search { public string Find { get; set; } = string.Empty; public string? Kind { get; set; } public string Where { get; set; } = string.Empty; public string? Kpi { get; set; } }
     private Search? _z;
     private Search z => _z ??= State.PageState.Of<Search>("groepen");
 
@@ -66,23 +72,32 @@
 
     private Kpi? ActiveKpi => Kpis.Find(z.Kpi) is { Items: KpiList.Groups } k ? k : null;
     private IReadOnlyList<Group> KpiRows => ActiveKpi is { } k ? Kpis.Groups(k, State.KpiSource) : Array.Empty<Group>();
-    private IReadOnlyList<Column<Group>> columns = Array.Empty<Column<Group>>();
+    private IReadOnlyList<Column<GroupRow>> columns = Array.Empty<Column<GroupRow>>();
 
-    protected override void OnInitialized() => columns = new List<Column<Group>>
+    protected override void OnInitialized() => columns = new List<Column<GroupRow>>
     {
-        new() { Key = "naam", Title = T["nested-groups.group"], Cell = g => @<ObjectLink Object="g.Ref" />, SortBy = g => g.Name },
+        new() { Key = "naam", Title = T["nested-groups.group"], Cell = g => @<text>@if (g.Group is { } own) { <ObjectLink Object="own.Ref" /> } else { <a class="kb-obj kb-obj-group" href="@g.Route" title="@g.KindText">@g.Name</a> }</text>, SortBy = g => g.Name },
         new() { Key = "soort", Title = T["nested-groups.kind"], Cell = g => @<text>@g.KindText</text>, SortBy = g => g.KindText },
-        new() { Key = "waar", Title = T["group-detail.where"], Cell = g => @<text>@g.Layers</text>, SortBy = g => g.Layers },
+        new() { Key = "waar", Title = T["systems.where"], Cell = g => @<SystemTags Systems="g.Systems" />, SortBy = g => Platforms.Tags(g.Systems) },
         new() { Key = "mail", Title = T["guests.e-mail-address"], Cell = g => @<text>@g.Mail</text>, SortBy = g => g.Mail },
-        new() { Key = "leden", Title = T["collaboration.members"], Number = true, Cell = g => @<text>@Members(g)</text>, SortBy = g => Members(g) },
+        new() { Key = "leden", Title = T["collaboration.members"], Number = true, Cell = g => @<text>@g.Members</text>, SortBy = g => g.Members },
         new() { Key = "omschrijving", Title = T["edit-user.description"], Cell = g => @<span class="kb-zacht">@g.Description</span>, SortBy = g => g.Description },
-        new() { Key = "sam", Title = T["group-detail.samaccountname"], Hidden = true, Cell = g => @<text>@g.Ad?.SamAccountName</text>, SortBy = g => g.Ad?.SamAccountName },
-        new() { Key = "ou", Title = "OU", Hidden = true, Cell = g => @<text>@g.Ad?.OuPath</text>, SortBy = g => g.Ad?.OuPath },
-        new() { Key = "weg", Title = T["groups.change-through"], Hidden = true, Cell = g => @<text>@g.Route</text>, SortBy = g => g.Route.ToString() },
-        new() { Key = "entraid", Title = T["object-status.entra-id"], Hidden = true, Cell = g => @<code>@(g.Cloud?.Id)</code>, SortBy = g => g.Cloud?.Id },
-    }.Where(c => c.Key switch { "sam" or "ou" => State.HasAd, "entraid" => State.HasMicrosoft365, "waar" => State.HasAd && State.HasMicrosoft365, _ => true }).ToList();
+        new() { Key = "sam", Title = T["group-detail.samaccountname"], Hidden = true, Cell = g => @<text>@g.Group?.Ad?.SamAccountName</text>, SortBy = g => g.Group?.Ad?.SamAccountName },
+        new() { Key = "ou", Title = "OU", Hidden = true, Cell = g => @<text>@g.Group?.Ad?.OuPath</text>, SortBy = g => g.Group?.Ad?.OuPath },
+        new() { Key = "weg", Title = T["groups.change-through"], Hidden = true, Cell = g => @<text>@Through(g)</text>, SortBy = g => Through(g) },
+        new() { Key = "lidworden", Title = T["google.group.whocanjoin"], Hidden = State.SeveralSystems, Cell = g => @<text>@Join(g)</text>, SortBy = g => Join(g) },
+        new() { Key = "extern", Title = T["google.group.allowexternalmembers"], Hidden = State.SeveralSystems, Cell = g => @<text>@External(g)</text>, SortBy = g => External(g) },
+        new() { Key = "entraid", Title = T["object-status.entra-id"], Hidden = true, Cell = g => @<code>@(g.Group?.Cloud?.Id)</code>, SortBy = g => g.Group?.Cloud?.Id },
+    }.Where(c => c.Key switch { "sam" or "ou" => State.HasAd, "entraid" => State.HasMicrosoft365, "waar" => State.SeveralSystems, "weg" => State.HasAd || State.HasMicrosoft365, "lidworden" or "extern" => State.Data.GoogleGroups.Any(x => x.WhoCanJoin.Length > 0), _ => true }).ToList();
 
-    private static int? Members(Group g) => g.Cloud?.CountMembers ?? g.Exo?.CountMembers ?? g.Ad?.CountMembers;
+    private static string Through(GroupRow g) => g.Group?.Route.ToString() ?? Platforms.Name(Platform.GoogleWorkspace);
+
+    private static string? Join(GroupRow g) => g.Google is { WhoCanJoin.Length: > 0 } x ? Moss365.Core.Google.GoogleGroupPlans.Name(x.WhoCanJoin) : null;
+
+    private static string? External(GroupRow g) => g.Google is { WhoCanJoin.Length: > 0 } x ? (x.AllowExternalMembers == true ? T["word.yes"] : T["word.no"]) : null;
+
+    /// <summary>The tile of a group; a group that is on both platforms also counts for Google.</summary>
+    private static bool InKind(GroupRow g, string filter) => filter == "google" ? g.Google is not null : g.Group is { } own && Category(own) == filter;
 
     private static string Category(Group g) => g.Dynamic ? "dynamisch"
         : g.Ad is not null ? (g.Cloud is not null ? "ad-sync" : "ad")
@@ -92,28 +107,28 @@
 
     private IEnumerable<(string Label, int Count, string Filter)> Tiles()
     {
-        var all = State.Data.Index.Groups.ToList();
-        foreach (var (label, filter) in new[] { (T["users.only-ad"], "ad"), (T["groups.tile.adsync"], "ad-sync"), ("Microsoft 365", "m365"), (T["groups.tile.mail"], "mail"), (T["groups.tile.cloud"], "cloud"), (T["groups.tile.dynamic"], "dynamisch") })
+        var all = GroupRow.All(State.Data);
+        foreach (var (label, filter) in new[] { (T["users.only-ad"], "ad"), (T["groups.tile.adsync"], "ad-sync"), ("Microsoft 365", "m365"), (T["groups.tile.mail"], "mail"), (T["groups.tile.cloud"], "cloud"), (T["groups.tile.dynamic"], "dynamisch"), (Platforms.Name(Platform.GoogleWorkspace), "google") })
         {
             // Tiles of a system the tenant does not have are left out (0.21.1)
-            var fits = filter switch { "ad" => State.HasAd, "ad-sync" => State.HasAd && State.HasMicrosoft365, _ => State.HasMicrosoft365 };
+            var fits = filter switch { "ad" => State.HasAd, "ad-sync" => State.HasAd && State.HasMicrosoft365, "google" => State.HasGoogle, _ => State.HasMicrosoft365 };
             if (!fits)
             {
                 continue;
             }
 
-            yield return (label, all.Count(g => Category(g) == filter), filter);
+            yield return (label, all.Count(g => InKind(g, filter)), filter);
         }
     }
 
-    private IReadOnlyList<Group> Items
+    private IReadOnlyList<GroupRow> Items
     {
         get
         {
             var term = z.Find.Trim();
-            return (ActiveKpi is null ? State.Data.Index.Groups : KpiRows)
-                .Where(g => z.Kind is null || Category(g) == z.Kind)
-                .Where(g => term.Length == 0 || new[] { g.Name, g.Mail, g.Ad?.SamAccountName, g.Ad?.Name, g.Description }.Any(v => v?.Contains(term, StringComparison.OrdinalIgnoreCase) == true))
+            return (ActiveKpi is null ? GroupRow.All(State.Data).Where(g => SystemFilter.Fits(z.Where, g.Systems)) : GroupRow.Of(State.Data, KpiRows, withGoogleOnly: false))
+                .Where(g => z.Kind is null || InKind(g, z.Kind))
+                .Where(g => term.Length == 0 || new[] { g.Name, g.Mail, g.Google?.Name, g.Google?.Email, g.Group?.Ad?.SamAccountName, g.Group?.Ad?.Name, g.Description }.Any(v => v?.Contains(term, StringComparison.OrdinalIgnoreCase) == true))
                 .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
         }

@@ -13,21 +13,14 @@
 </KpiFilter>
 
 <div class="kb-filters">
-    <input class="kb-invoer kb-breed" placeholder="@(State.HasAd ? "Zoek op naam, UPN, sAMAccountName, e-mail of dienst" : "Zoek op naam, UPN, e-mail of dienst")" @bind="z.Find" @bind:event="oninput" />
+    <input class="kb-invoer kb-breed" placeholder="@(State.HasAd ? T["users.search.ad"] : T["users.search"])" @bind="z.Find" @bind:event="oninput" />
     @if (ActiveKpi is null)
     {
         @if (State.HasMicrosoft365) { <label><input type="checkbox" @bind="z.WithGuests" /> @T["users.show-guests"]</label> }
         <label><input type="checkbox" @bind="z.OnlyEnabled" /> @T["users.active-users"]</label>
-        @if (State.HasAd && State.HasMicrosoft365)
-        {
-        <select class="kb-invoer" @bind="z.Source">
-            <option value="">@T["users.all-sources"]</option>
-            <option>@T["users.ad-entra"]</option>
-            <option>@T["users.only-ad"]</option>
-            <option>@T["users.only-entra"]</option>
-            <option>@T["guest-renewal.guest"]</option>
-        </select>
-        }
+        <SystemSelect @bind-Value="z.Source">
+            @if (State.HasMicrosoft365) { <option value="@Guests">@T["menu.gasten"]</option> }
+        </SystemSelect>
     }
 </div>
 
@@ -80,39 +73,56 @@
     {
         new() { Key = "naam", Title = T["variables-editor.name"], Cell = p => @<a href="@Searcher.Link(p)">@p.Name</a>, SortBy = p => p.Name },
         new() { Key = "upn", Title = "UPN", Cell = p => @<text>@p.Upn</text>, SortBy = p => p.Upn },
-        new() { Key = "bron", Title = T["organisation-history.source"], Cell = p => @<text>@p.Source</text>, SortBy = p => p.Source },
+        new() { Key = "bron", Title = T["systems.where"], Cell = p => @<text><SystemTags Systems="p.Systems" Off="p.SystemsOff" />@if (p.IsGuest) { <span class="kb-label">@T["guest-renewal.guest"]</span> }</text>, SortBy = p => p.IsGuest ? T["guest-renewal.guest"] : Platforms.Tags(p.Systems) },
         new() { Key = "ou", Title = "OU", Cell = p => @<text>@p.Ad?.OuPath</text>, SortBy = p => p.Ad?.OuPath },
+        new() { Key = "google-eenheid", Title = T["users.org-unit"], Hidden = State.HasAd, Cell = p => @<text>@p.Google?.OrgUnitPath</text>, SortBy = p => p.Google?.OrgUnitPath },
         new() { Key = "dienst", Title = T["service-health-card.service"], Cell = p => @<text>@p.Department</text>, SortBy = p => p.Department },
         new() { Key = "afdeling", Title = T["statistics.division"], Cell = p => @<text>@(State.Config.DivisionFor(p.Department)?.Name)</text>, SortBy = p => State.Config.DivisionFor(p.Department)?.Name },
         new() { Key = "status", Title = "Status", Cell = p => @<text>@(p.Enabled ? T["word.enabled"] : T["word.disabled"])</text>, SortBy = p => p.Enabled ? "ingeschakeld" : "uitgeschakeld" },
         new() { Key = "sam", Title = T["group-detail.samaccountname"], Hidden = true, Cell = p => @<text>@p.Ad?.SamAccountName</text>, SortBy = p => p.Ad?.SamAccountName },
-        new() { Key = "mail", Title = T["users.e-mail"], Hidden = true, Cell = p => @<text>@(p.Entra?.Mail ?? p.Ad?.EmailAddress)</text>, SortBy = p => p.Entra?.Mail ?? p.Ad?.EmailAddress },
+        new() { Key = "mail", Title = T["users.e-mail"], Hidden = true, Cell = p => @<text>@Mail(p)</text>, SortBy = p => Mail(p) },
         new() { Key = "functie", Title = T["bulk-tasks.job-title"], Hidden = true, Cell = p => @<text>@(p.Ad?.Title ?? p.Entra?.JobTitle)</text>, SortBy = p => p.Ad?.Title ?? p.Entra?.JobTitle },
         new() { Key = "kantoor", Title = T["bulk-tasks.office"], Hidden = true, Cell = p => @<text>@(p.Ad?.Office ?? p.Entra?.OfficeLocation)</text>, SortBy = p => p.Ad?.Office ?? p.Entra?.OfficeLocation },
         new() { Key = "aanmelding", Title = T["statistics.last-sign-in"], Hidden = true, Cell = p => @<text>@LastSignIn(p)</text>, SortBy = p => LastSignIn(p) },
-        new() { Key = "licenties", Title = T["job-profile-editor.licences"], Hidden = true, Cell = p => @<text>@(p.Entra is null ? null : string.Join(", ", p.Entra.Licences))</text>, SortBy = p => p.Entra is null ? null : string.Join(", ", p.Entra.Licences) },
-        new() { Key = "aangemaakt", Title = T["cleanup.created"], Hidden = true, Cell = p => @<text>@(p.Ad?.WhenCreated ?? p.Entra?.CreatedDateTime)</text>, SortBy = p => p.Ad?.WhenCreated ?? p.Entra?.CreatedDateTime },
+        new() { Key = "licenties", Title = T["job-profile-editor.licences"], Hidden = true, Cell = p => @<text>@Licences(p)</text>, SortBy = p => Licences(p) },
+        new() { Key = "aangemaakt", Title = T["cleanup.created"], Hidden = true, Cell = p => @<text>@(p.Ad?.WhenCreated ?? p.Entra?.CreatedDateTime ?? p.Google?.CreationTime)</text>, SortBy = p => p.Ad?.WhenCreated ?? p.Entra?.CreatedDateTime ?? p.Google?.CreationTime },
         new() { Key = "entraid", Title = T["object-status.entra-id"], Hidden = true, Cell = p => @<code>@(p.Entra?.Id)</code>, SortBy = p => p.Entra?.Id },
     }.Where(c => Fits(c.Key)).ToList();
 
     /// <summary>Columns of a system the tenant does not have are left out (0.21.1).</summary>
     private bool Fits(string key) => key switch
     {
-        "bron" => State.HasAd && State.HasMicrosoft365,
+        "bron" => State.SeveralSystems,
         "ou" or "sam" => State.HasAd,
-        "licenties" or "entraid" => State.HasMicrosoft365,
+        "google-eenheid" => State.HasGoogle,
+        "licenties" => State.HasMicrosoft365 || State.Data.GoogleLicences.Count > 0,
+        "entraid" => State.HasMicrosoft365,
         _ => true,
     };
 
-    /// <summary>The most recent of AD and Entra (ISO dates sort correctly as text).</summary>
+    /// <summary>Only the guests, in the filter on where somebody is.</summary>
+    private const string Guests = "gast";
+
+    private static string? Mail(Person p) => new[] { p.Entra?.Mail, p.Ad?.EmailAddress, p.Google?.PrimaryEmail }.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+
+    /// <summary>The licences of Microsoft 365 and of Google Workspace.</summary>
+    private string? Licences(Person p)
+    {
+        var own = (p.Entra?.Licences ?? Array.Empty<string>()).Concat(p.Google is { } g
+            ? State.Data.GoogleLicences.Where(l => string.Equals(l.UserEmail, g.PrimaryEmail, StringComparison.OrdinalIgnoreCase)).Select(l => l.SkuName.Length > 0 ? l.SkuName : l.SkuId)
+            : Array.Empty<string>()).ToList();
+        return own.Count > 0 ? string.Join(", ", own) : null;
+    }
+
+    /// <summary>The most recent of AD, Entra and Google.</summary>
     private static string LastSignIn(Person p)
-        => new[] { p.Ad?.LastLogonDate, p.Entra?.LastSignIn }.Where(d => !string.IsNullOrWhiteSpace(d)).OrderByDescending(d => d, StringComparer.Ordinal).FirstOrDefault() ?? string.Empty;
+        => Moss365.Core.Analysis.Statistic.LastSignIn(p)?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
     private List<Person> Filtered => ActiveKpi is not null
         ? Searcher.Find(KpiRows, z.Find, withGuests: true).ToList()
-        : Searcher.Find(State.Data.Persons, z.Find, z.WithGuests || z.Source == "Gast")
+        : Searcher.Find(State.Data.Persons, z.Find, z.WithGuests || z.Source == Guests)
             .Where(p => !z.OnlyEnabled || p.Enabled)
-            .Where(p => z.Source.Length == 0 || p.Source == z.Source)
+            .Where(p => z.Source == Guests ? p.IsGuest : SystemFilter.Fits(z.Source, p.Systems))
             .ToList();
 
     private int CountSelected => State.TableSession("gebruikers").Selected.Count;

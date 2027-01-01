@@ -78,7 +78,7 @@
             else
             {
                 <div class="kb-live">
-                    @foreach (var part in new[] { "AD", "Entra", "Rooms", "Postvakken" }.Where(x => x == "AD" ? State.HasAd : State.HasMicrosoft365))
+                    @foreach (var part in State.LiveParts)
                     {
                         <div>@T["nav.part." + part]: @(State.LiveOn.TryGetValue(part, out var t) ? T.Format("nav.live.at", t) : T["nav.inventory"])</div>
                     }

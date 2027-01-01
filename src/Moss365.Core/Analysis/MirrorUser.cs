@@ -1,6 +1,8 @@
 using Moss365.Core.Localization;
 using Moss365.Core.Configuration;
 using Moss365.Core.Inventory;
+using Moss365.Core.Changes;
+using Moss365.Core.Google;
 
 namespace Moss365.Core.Analysis;
 
@@ -19,7 +21,13 @@ public enum WriteRoute
     ActiveDirectory,
     Graph,
     Exchange,
+
+    /// <summary>The Directory API of Google (U46).</summary>
+    Google,
 }
+
+/// <summary>The groups of both persons in Google (U46), read on demand; null is not read, or no account there.</summary>
+public sealed record MirrorGoogle(IReadOnlyList<GoogleMembership>? Reference, IReadOnlyList<GoogleMembership>? Target, Platform? GroupsFollow);
 
 public sealed record MirrorRule(string Layer, string GroupId, string Group, string Type, MirrorStatus Status, WriteRoute Route, string Remark)
 {
@@ -37,12 +45,13 @@ public sealed record MirrorRule(string Layer, string GroupId, string Group, stri
         WriteRoute.ActiveDirectory => "AD",
         WriteRoute.Graph => "Graph",
         WriteRoute.Exchange => "Exchange",
+        WriteRoute.Google => "Google",
         _ => "-",
     };
 }
 
 /// <summary>
-/// Compares the groups of a target user with those of a reference user (the "mirror"), in AD and in the cloud, and
+/// Compares the groups of a target user with those of a reference user (the "mirror"), in AD, in the cloud and in Google, and
 /// decides per group what has to happen and by which route that could be done.
 /// </summary>
 public static class MirrorUser
@@ -53,11 +62,12 @@ public static class MirrorUser
         "Print Operators", "Backup Operators", "Group Policy Creator Owners", "DnsAdmins", "Key Admins", "Enterprise Key Admins",
     };
 
-    public static IReadOnlyList<MirrorRule> Compute(InventoryData data, OrganisationConfig config, Person reference, Person target)
+    public static IReadOnlyList<MirrorRule> Compute(InventoryData data, OrganisationConfig config, Person reference, Person target, MirrorGoogle? google = null)
     {
         var rules = new List<MirrorRule>();
         rules.AddRange(ComputeAd(data, reference, target));
         rules.AddRange(ComputeCloud(data, config, reference, target));
+        rules.AddRange(ComputeGoogle(reference, target, google));
         return rules
             .OrderBy(r => r.Layer)
             .ThenBy(r => r.Status)
@@ -143,6 +153,47 @@ public static class MirrorUser
         {
             yield return new MirrorRule(layer, g.Id, g.DisplayName, g.TypeText, MirrorStatus.OnlyAtTarget, WriteRoute.No,
                 g.Dynamic ? Texts.T["code.mirror-user.dynamic-group"] : string.Empty);
+        }
+    }
+
+    /// <summary>The groups of Google (U46). The target always becomes an ordinary member, whatever the role of the reference.</summary>
+    private static IEnumerable<MirrorRule> ComputeGoogle(Person reference, Person target, MirrorGoogle? google)
+    {
+        const string layer = "Google";
+        if (google is null || (google.Target is null && target.Google is not null) || (google.Reference is null && reference.Google is not null))
+        {
+            yield break; // not read yet: then nothing is certain
+        }
+
+        var ofRef = (google.Reference ?? Array.Empty<GoogleMembership>()).DistinctBy(m => m.Group.Id).ToList();
+        var ofTarget = (google.Target ?? Array.Empty<GoogleMembership>()).DistinctBy(m => m.Group.Id).ToList();
+        MirrorRule Rule(GoogleMembership m, MirrorStatus status, WriteRoute route = WriteRoute.No, string remark = "")
+            => new(layer, GroupRow.GooglePrefix + m.Group.Id, m.Group.Name.Length > 0 ? m.Group.Name : m.Group.Email, m.Group.Email, status, route, remark);
+
+        foreach (var m in ofRef)
+        {
+            if (ofTarget.Any(x => x.Group.Id == m.Group.Id))
+            {
+                yield return Rule(m, MirrorStatus.AlreadyMember);
+            }
+            else if (target.Google is null)
+            {
+                yield return Rule(m, MirrorStatus.DoNotCopy, remark: Texts.T["mirror.google.no-account"]);
+            }
+            else if (google.GroupsFollow is { } from)
+            {
+                yield return Rule(m, MirrorStatus.DoNotCopy, remark: Texts.T.Format("google.group.members-follow", Platforms.Name(from)));
+            }
+            else
+            {
+                yield return Rule(m, MirrorStatus.Add, WriteRoute.Google, m.Member.Role == GoogleGroupPlans.Member ? string.Empty
+                    : Texts.T.Format("mirror.google.as-member", GoogleGroupPlans.Name(m.Member.Role)));
+            }
+        }
+
+        foreach (var m in ofTarget.Where(m => ofRef.All(x => x.Group.Id != m.Group.Id)))
+        {
+            yield return Rule(m, MirrorStatus.OnlyAtTarget);
         }
     }
 

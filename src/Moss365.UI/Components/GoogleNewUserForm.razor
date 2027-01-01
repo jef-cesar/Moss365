@@ -1,10 +1,8 @@
-@page "/google-nieuw"
 @using Moss365.Core.Google
 @* A new user in Google Workspace (G2): the address by the naming rules of the organisation, the organisational unit, the
-   department and the employee id; the first password only in the plan. One plan over all platforms comes with G3. *@
+   department and the employee id; the first password only in the plan. Shown on "Nieuwe gebruiker" (U46). *@
 @inject ManagementState State
 
-<h1>@T["menu.google-nieuw"] <PlatformLabel Platform="Platform.GoogleWorkspace" /></h1>
 <p class="kb-zacht">@T["google.new.intro"]</p>
 
 @if (Source.FollowsFrom is { } from)
@@ -34,7 +32,22 @@
     </label>
     <label class="kb-veld"><span>@GooglePlans.FieldName(GooglePlans.Department)</span><input class="kb-invoer" value="@request.Department" @oninput="e => Set(() => request.Department = e.Value?.ToString() ?? string.Empty)" /></label>
     <label class="kb-veld"><span>@GooglePlans.FieldName(GooglePlans.EmployeeId)</span><input class="kb-invoer" value="@request.EmployeeId" @oninput="e => Set(() => request.EmployeeId = e.Value?.ToString() ?? string.Empty)" /></label>
+    @if (State.Config.JobProfiles.Count > 0)
+    {
+        <label class="kb-veld">
+            <span>@T["requests.job-profile"]</span>
+            <select class="kb-invoer" value="@profileId" @onchange="e => ChooseProfile(e.Value?.ToString())" aria-label="@T["requests.job-profile"]">
+                <option value="">@T["script-form.choose"]</option>
+                @foreach (var p in State.Config.JobProfiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@p.Id">@p.Name</option> }
+            </select>
+        </label>
+    }
 </div>
+@if (State.Data.GoogleGroups.Count > 0)
+{
+    <PersonPicker Label="@T["code.new-user.take-over-groups-from-optional"]" Selected="mirror" SelectedChanged="p => Set(() => mirror = p)" />
+    @if (mirror is not null) { <GoogleGroupsRead Persons="new[] { mirror }" Read="() => Set(() => { })" /> }
+}
 
 <div class="kb-filters">
     <button class="kb-knop kb-primair" disabled="@(State.IsHistoric || !State.Can(Permission.Actions))" @onclick="MakePlan">@T["bulk-tasks.make-plan"]</button>
@@ -70,7 +83,39 @@
 }
 
 @code {
+    /// <summary>What the page already knew of the new user, such as an approved request (U46).</summary>
+    [Parameter] public NewUserRequest? Start { get; set; }
+
     private GoogleNewUserRequest request = new();
+    private string profileId = string.Empty;
+    private Person? mirror;
+
+    protected override void OnInitialized()
+    {
+        if (Start is { } s)
+        {
+            request.GivenName = s.GivenName;
+            request.FamilyName = s.Surname;
+            request.Department = s.Department;
+            mirror = s.Mirror;
+            if (s.JobProfile is { Length: > 0 } id)
+            {
+                ChooseProfile(id);
+            }
+        }
+    }
+
+    private JobProfile? Profile => JobProfiles.Find(State.Config, profileId);
+
+    private void ChooseProfile(string? id) => Set(() =>
+    {
+        profileId = id ?? string.Empty;
+        if (Profile is { } p)
+        {
+            if (p.GoogleOrgUnit is { Length: > 0 } unit) request.OrgUnitPath = unit;
+            if (p.Department is { Length: > 0 } department && request.Department.Length == 0) request.Department = department;
+        }
+    });
     private GoogleNewUserProposal? proposal;
     private (string Email, string Password)? made;
 
@@ -90,6 +135,16 @@
     {
         made = null;
         proposal = GooglePlans.NewUser(State.Data, State.Config, request, Domains, Source);
+        if (proposal.CanBeExecuted)
+        {
+            var context = new GoogleOnboardingContext { GroupsFollow = State.GoogleGroupsFollow, Domains = Domains, MirrorGroups = State.GoogleGroupsKnown(mirror) };
+            var groups = OnboardingPlans.Groups(State.Data, Profile, mirror, proposal.Email, context);
+            proposal = proposal with
+            {
+                Plan = proposal.Plan.Concat(groups.Plan.Select(w => w.After(proposal.Plan[0].Id))).ToList(),
+                Warnings = proposal.Warnings.Concat(groups.Errors).ToList(),
+            };
+        }
     }
 
     private void AfterExecute(IReadOnlyList<ChangeResult> results)
@@ -98,6 +153,8 @@
         {
             made = (p.Email, p.Password);
             request = new GoogleNewUserRequest();
+            profileId = string.Empty;
+            mirror = null;
         }
 
         // Do not leave the secret in the plan longer than needed

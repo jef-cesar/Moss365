@@ -85,6 +85,9 @@ public sealed partial class ManagementState
         return when;
     }
 
+    /// <summary>Signed in at Google already, so that reading something small asks nothing of the user.</summary>
+    public bool GoogleSignedIn => HasGoogle && !IsHistoric && CanConnect && _factory?.Google(EffectiveSettings)?.SignedInAs is { Length: > 0 };
+
     /// <summary>The groups a Google user is a direct member of, read live; null with a note when that is not possible now.</summary>
     public async Task<(IReadOnlyList<GoogleMembership>? Groups, string? Note)> ReadGoogleGroupsOfAsync(GoogleUser user, CancellationToken cancel = default)
     {
@@ -109,6 +112,11 @@ public sealed partial class ManagementState
     public async Task<GoogleOnboardingContext> GoogleOnboardingAsync(NewUserRequest request, CancellationToken cancel = default)
     {
         var context = new GoogleOnboardingContext { Source = GoogleUserSource, GroupsFollow = GoogleGroupsFollow, EntraFollows = Hybrid.EntraFollowsGoogle, Domains = GoogleDomains, Parts = GoogleParts };
+        if (GoogleGroupsKnown(request.Mirror) is { } known)
+        {
+            return context with { MirrorGroups = known };
+        }
+
         if (request.InGoogle && request.Mirror?.Google is { } mirror && context.Source.FollowsFrom is null && context.GroupsFollow is null)
         {
             var (groups, note) = await ReadGoogleGroupsOfAsync(mirror, cancel);

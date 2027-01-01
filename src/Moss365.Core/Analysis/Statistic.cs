@@ -65,8 +65,8 @@ public sealed record Statistic(
             Active: active.Count,
             Disabled: staff.Count - active.Count,
             AdAndEntra: staff.Count(p => p.Ad is not null && p.Entra is not null),
-            OnlyAd: staff.Count(p => p.Ad is not null && p.Entra is null),
-            OnlyEntra: staff.Count(p => p.Ad is null && p.Entra is not null),
+            OnlyAd: staff.Count(p => p.Ad is not null && p.Entra is null && p.Google is null),
+            OnlyEntra: staff.Count(p => p.Ad is null && p.Entra is not null && p.Google is null),
             Guests: d.Persons.Count(p => p.IsGuest),
             Inactive90: last.Count(l => l is { } x && x < now.AddDays(-90)),
             Inactive180: last.Count(l => l is { } x && x < now.AddDays(-180)),
@@ -92,11 +92,18 @@ public sealed record Statistic(
             MailboxAccounts: d.Persons.Count(p => !p.IsGuest && d.Index.IsMailboxAccount(p)));
     }
 
-    /// <summary>The most recent sign-in from AD and Entra; null = never (or unknown).</summary>
-    public static DateTime? LastSignIn(Person p)
+    /// <summary>The most recent sign-in from AD, Entra and Google (U46): who only works in one of them is not inactive.
+    /// Null = never (or unknown).</summary>
+    public static DateTime? LastSignIn(Person p) => Latest(p.Ad?.LastLogonDate, p.Entra?.LastSignIn, p.Google?.LastLogin);
+
+    /// <summary>The most recent sign-in with the account of Microsoft (AD and Entra), for what only counts there, such as a
+    /// licence of Microsoft 365.</summary>
+    public static DateTime? LastMicrosoftSignIn(Person p) => Latest(p.Ad?.LastLogonDate, p.Entra?.LastSignIn);
+
+    private static DateTime? Latest(params string?[] moments)
     {
         DateTime? best = null;
-        foreach (var text in new[] { p.Ad?.LastLogonDate, p.Entra?.LastSignIn })
+        foreach (var text in moments)
         {
             if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && (best is null || d > best))
             {

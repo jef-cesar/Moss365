@@ -19,12 +19,12 @@ public static class Access
             "statistieken" or "gebruikers" or "gebruiker" or "gasten" or "groepen" or "groep" or "postvak" or "room" or "rooms" or "vergelijk" => Permission.View,
             "postvakken" => p == "postvakken/nieuw" ? Permission.Manage : Permission.View,
             "contacten" or "contact" => Permission.View,
-            "google-groepen" or "google-groep" or "google-bronnen" => Permission.View, // G2
+            "google-groep" or "google-bron" => Permission.View, // G2
             "beveiliging" or "conditional-access" or "controles" => Permission.Security,
             "bewaarde-logboeken" => Permission.SignIns,
             "toegangsreviews" => Permission.Security,
             "spiegel" or "functieprofielen" => Permission.CompareMirror,
-            "nieuw" or "google-nieuw" or "uitstroom" or "gepland" or "opvolging" => Permission.Actions,
+            "nieuw" or "uitstroom" or "gepland" or "opvolging" => Permission.Actions,
             "opkuis" or "migratie" => Permission.Manage, // G5: following a migration
             "logonscripts" or "toestellen" or "samenwerking" or "rapporten" or "aanvragen" => Permission.View,
             "gastenverlenging" => Permission.InviteGuests,
@@ -60,7 +60,7 @@ public static class Access
 
         return first switch
         {
-            "gasten" or "postvakken" or "postvak" or "rooms" or "room" or "contacten" or "contact" or "beveiliging" or "conditional-access" => hasMicrosoft365,
+            "gasten" or "postvakken" or "postvak" or "room" or "contacten" or "contact" or "beveiliging" or "conditional-access" => hasMicrosoft365,
             // U41: the wizard sets up Microsoft 365 and Google Workspace
             "inrichten" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
             // G1: the logs of Google are kept too
@@ -70,8 +70,9 @@ public static class Access
             "samenwerking" or "gastenverlenging" => hasMicrosoft365,
             // G4: the licences of Google and their costs too
             "licenties" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
-            "nieuw" => hasAd || hasMicrosoft365, // in AD, or in the cloud (0.31)
-            "google-nieuw" or "google-groepen" or "google-groep" or "google-bronnen" => systems.HasFlag(TenantSystems.GoogleWorkspace), // G2
+            // U46: one list per subject, so the calendar resources of Google are in Rooms and a new Google user in "nieuw"
+            "rooms" => hasMicrosoft365 || systems.HasFlag(TenantSystems.GoogleWorkspace),
+            "google-groep" or "google-bron" => systems.HasFlag(TenantSystems.GoogleWorkspace), // G2
             _ => true,
         };
     }

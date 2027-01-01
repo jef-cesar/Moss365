@@ -125,8 +125,9 @@ public sealed partial class ManagementState
             Own("licence-waste", OverviewBlock.Hygiene, waste, Texts.T["overview.licence-waste"], "licenties", waste > 0, "€");
         }
 
-        var quality = DataQuality.PerDepartment(KpiSource).LastOrDefault();
-        Own("data-quality", OverviewBlock.Hygiene, quality is null || quality.People == 0 ? null : quality.Score, Texts.T["overview.data-quality"], "rapporten", quality?.Score < 80, "%", higherIsBetter: true);
+        // Of who is only in Google Moss365 knows too little to judge the data (U46)
+        var quality = HasAd || HasMicrosoft365 ? DataQuality.PerDepartment(KpiSource).LastOrDefault() : null;
+        if (HasAd || HasMicrosoft365) Own("data-quality", OverviewBlock.Hygiene, quality is null || quality.People == 0 ? null : quality.Score, Texts.T["overview.data-quality"], "rapporten", quality?.Score < 80, "%", higherIsBetter: true);
 
         // Work: what is waiting for someone
         if (!IsHistoric)
