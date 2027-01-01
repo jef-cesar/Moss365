@@ -234,7 +234,8 @@ public sealed class GoogleSetupTests
             var file = Path.Combine(root, GcloudLocator.FileName);
             if (OperatingSystem.IsWindows())
             {
-                File.WriteAllText(file, "@echo off\r\necho %~1\r\necho %~2\r\necho wrong 1>&2\r\nexit /b 3\r\n");
+                // As gcloud.cmd of Google does: everything goes on with %* (cmd itself also splits %1 and %2 at a "=")
+                File.WriteAllText(file, "@echo off\r\necho %*\r\necho wrong 1>&2\r\nexit /b 3\r\n");
             }
             else
             {
@@ -244,7 +245,7 @@ public sealed class GoogleSetupTests
 
             var run = await GcloudSetup.ProcessAsync(file, new[] { "--name=Moss365 Contoso", "--format=value(projectNumber)" }, TimeSpan.FromMinutes(1), CancellationToken.None);
             Assert.Equal((3, "wrong"), (run.Exit, run.Error.Trim()));
-            Assert.Equal(new[] { "--name=Moss365 Contoso", "--format=value(projectNumber)" }, run.Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            Assert.Equal(OperatingSystem.IsWindows() ? new[] { "\"--name=Moss365 Contoso\" --format=value(projectNumber)" } : new[] { "--name=Moss365 Contoso", "--format=value(projectNumber)" }, run.Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         }
         finally
         {

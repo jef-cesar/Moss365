@@ -7,7 +7,7 @@ namespace Moss365.Connections.Google;
 /// </summary>
 internal static class GcloudLocator
 {
-    private const string Bin = "google-cloud-sdk/bin";
+    private static readonly string Bin = Path.Combine("google-cloud-sdk", "bin");
 
     public static string FileName => OperatingSystem.IsWindows() ? "gcloud.cmd" : "gcloud";
 
